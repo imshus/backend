@@ -66,7 +66,7 @@ stub('../models/invoiceCounter.model', {
   },
   peekNextInvoiceNumber: async () => `26-27/1017/${String(state.numbersTaken + 1).padStart(5, '0')}`,
 });
-stub('../services/pdfmonkey.service', {
+stub('../services/invoicePdf.service', {
   generateInvoicePdf: async () => ({ downloadUrl: '', docId: '' }),
   getDownloadUrl: async () => '',
 });

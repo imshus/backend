@@ -7,7 +7,7 @@ This document summarizes all major backend services, their responsibilities, key
 - Responsibilities:
   - Persist scan sessions and their transient state (`setScan`, `getScan`, `updateScanStatus`).
   - Cache gold rates, MCX data, supreme rates and prompt customizations.
-  - Cache generated invoice PDF bytes for direct QR-code downloads, with MongoDB/PDFMonkey fallback.
+  - Cache generated invoice PDF bytes for direct QR-code downloads, with MongoDB/renderer fallback.
   - In-memory fallback when Redis unavailable (development friendly).
 - Key functions: `setScan`, `getScan`, `updateScanStatus`, `getInvoicePdfCache`, `setInvoicePdfCache`, `getGoldRatesCache`, `setGoldRatesCache`, `getPromptCustomizations`, `addPromptCustomization`.
 - Notes: Uses TTL of 24 hours for most caches; invoice PDFs default to 7 days.
@@ -57,11 +57,18 @@ This document summarizes all major backend services, their responsibilities, key
   - `mcxScheduler` fetches market rates periodically and stores them in Redis via `redis.service.setMcxCache`.
   - `mcx.service` reads cached MCX rate; returns fallback when cache missing.
 
-8. `pdfmonkey.service` — Invoice PDF generation
-- File: `backend/src/services/pdfmonkey.service.js`
+8. `invoicePdf.service` — Invoice PDF generation
+- Files: `backend/src/services/invoicePdf.service.js` (chooses),
+  `backend/src/services/invoicePdfLocal.service.js` (default),
+  `backend/src/services/pdfmonkey.service.js` (fallback)
 - Responsibilities:
-  - Wraps PDFMonkey sync API to generate invoice PDFs using a template ID.
-  - Returns a download URL after synchronous generation.
+  - `PDF_RENDERER=local` (default): fills `templates/invoice-pdfmonkey.html`
+    (or `invoice-einvoice-pdfmonkey.html` when the payload carries an IRN)
+    with Liquid and prints it with headless Chrome, in-process. The file is
+    stored under `PDF_STORAGE_DIR` and handed back as a signed, expiring
+    link on this server (`GET /api/v1/invoices/file/:docId`).
+  - `PDF_RENDERER=pdfmonkey`: the hosted service, same two calls.
+  - Both return `{ downloadUrl, docId }`; `getDownloadUrl(docId)` re-signs.
 
 9. `otp.service` / `registration.service`
 - Files: `backend/src/services/otp.service.js`, `backend/src/services/registration.service.js`

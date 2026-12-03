@@ -17,7 +17,8 @@ function reservationOwner(businessId, user) {
   return `${businessId}:${user?.userId || ''}`;
 }
 const { ownWorkFilter } = require('../services/userScope.service');
-const { generateInvoicePdf, getDownloadUrl } = require('../services/pdfmonkey.service');
+const { generateInvoicePdf, getDownloadUrl } = require('../services/invoicePdf.service');
+const invoicePdfLocal = require('../services/invoicePdfLocal.service');
 const einvoiceService = require('../services/einvoice.service');
 const mailService = require('../services/mail.service');
 const redisService = require('../services/redis.service');
@@ -765,7 +766,7 @@ const generateInvoice = async (req, res, next) => {
       try {
         pdfResult = await generateInvoicePdf(pdfPayload, pdfFilename);
       } catch (pdfErr) {
-        console.error('[Invoice] PDFMonkey generation failed:', pdfErr.message);
+        console.error('[Invoice] PDF generation failed:', pdfErr.message);
         try {
           await Invoice.findByIdAndUpdate(invoice._id, { pdfStatus: 'failure' });
         } catch (updateErr) {
@@ -784,7 +785,7 @@ const generateInvoice = async (req, res, next) => {
         return;
       }
       // Warm Redis so the first phone that scans the printed QR gets the PDF
-      // without a PDFMonkey round trip.
+      // without a round trip to the renderer.
       void fetchInvoicePdf(pdfResult.downloadUrl)
         .then((pdfBuffer) => redisService.setInvoicePdfCache(publicToken, invoiceNumber, pdfBuffer))
         .catch((cacheErr) => {
@@ -1107,10 +1108,37 @@ const getNextInvoiceNumber = async (req, res, next) => {
   }
 };
 
+/**
+ * GET /api/v1/invoices/file/:docId?exp=&sig=
+ *
+ * An invoice rendered on this server, handed back to whoever holds a link we
+ * signed. No session: the signature and its expiry are the authorisation,
+ * which is what lets the link be passed to a customer or fetched by our own
+ * Redis warm-up. Only reachable when this server renders its own PDFs.
+ */
+const getRenderedInvoiceFile = async (req, res) => {
+  const { docId } = req.params;
+  if (!invoicePdfLocal.verifyLink(docId, req.query?.exp, req.query?.sig)) {
+    return sendError(res, 'This invoice link is not valid or has expired', 403);
+  }
+  const stored = await invoicePdfLocal.readStoredPdf(docId);
+  if (!stored) {
+    return sendError(res, 'Invoice PDF not found', 404);
+  }
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Length', String(stored.pdf.length));
+  res.setHeader(
+    'Content-Disposition',
+    `inline; filename="${stored.filename.replace(/[^A-Za-z0-9._-]+/g, '-')}"`,
+  );
+  return res.send(stored.pdf);
+};
+
 module.exports = {
   // Exported so the template can be rendered offline from the very payload
   // production sends, instead of a hand-written sample that drifts from it.
   buildInvoicePayload,
+  getRenderedInvoiceFile,
   previewInvoiceHtml,
   reserveInvoiceQr,
   generateInvoice,

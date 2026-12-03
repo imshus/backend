@@ -18,6 +18,11 @@ const invoiceEmailLimiter = perUserLimiter({
 // invoice is not logged in; the random token is what authorises the read.
 router.get('/p/:token', invoiceController.getPublicInvoice);
 
+// GET /api/v1/invoices/file/:docId – an invoice this server rendered, for
+// whoever holds a link we signed. Before the JWT guard for the same reason:
+// the signature in the link is the authorisation.
+router.get('/file/:docId', invoiceController.getRenderedInvoiceFile);
+
 // Every other invoice route requires a valid JWT
 router.use(authenticateJWT);
 
@@ -29,7 +34,7 @@ router.post('/reserve-qr', invoiceController.reserveInvoiceQr);
 // template the PDF uses, for on-screen preview. Persists nothing.
 router.post('/preview-html', invoiceController.previewInvoiceHtml);
 
-// POST /api/v1/invoices/generate  – generate PDF invoice via PDFMonkey
+// POST /api/v1/invoices/generate  – render and store the PDF invoice
 router.post('/generate', invoiceController.generateInvoice);
 
 // GET  /api/v1/invoices/preview/next-number - peek next invoice number

@@ -74,6 +74,20 @@ const envVarsSchema = joi.object({
   // Where tag uploads land until they are analysed. Point it outside the
   // deploy directory on the server, or a redeploy deletes in-flight scans.
   UPLOAD_DIR: joi.string().allow('').default(''),
+  // Who renders the invoice PDF. "local" fills the template here with Liquid
+  // and prints it with headless Chrome, which costs nothing per document and
+  // keeps every invoice on our own server; "pdfmonkey" is the hosted service
+  // we used before, kept as a fallback that needs no deploy to switch to.
+  PDF_RENDERER: joi.string().valid('local', 'pdfmonkey').default('local'),
+  // Where the rendered PDFs are kept. Empty means <backend>/data/invoices.
+  PDF_STORAGE_DIR: joi.string().allow('').default(''),
+  // A Chrome or Edge executable, when the server does not have the one
+  // Puppeteer installs ("npx puppeteer browsers install chrome").
+  PDF_CHROME_PATH: joi.string().allow('').default(''),
+  // How long a download link stays good. The printed QR does not use these
+  // links — it goes through /invoices/p/:token — so a day is plenty.
+  PDF_URL_TTL_SECONDS: joi.number().integer().min(60).max(604800).default(86400),
+  PDF_RENDER_TIMEOUT_MS: joi.number().integer().min(5000).max(300000).default(60000),
   // Invoice PDF rendering; missing config previously surfaced only as a 502 at
   // request time, so it is declared here to be visible at startup.
   PDFMONKEY_API_SECRET: joi.string().allow('').default(''),
@@ -174,6 +188,13 @@ module.exports = {
   },
   einvoice: {
     credKey: envVars.EINVOICE_CRED_KEY,
+  },
+  pdfRenderer: envVars.PDF_RENDERER,
+  invoicePdfLocal: {
+    dir: envVars.PDF_STORAGE_DIR || '',
+    chromePath: envVars.PDF_CHROME_PATH || '',
+    urlTtlSeconds: envVars.PDF_URL_TTL_SECONDS,
+    timeoutMs: envVars.PDF_RENDER_TIMEOUT_MS,
   },
   pdfmonkey: {
     apiSecret: envVars.PDFMONKEY_API_SECRET,

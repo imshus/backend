@@ -65,7 +65,10 @@
   }
   .items .last { border-right: none; }
   /* Keeps the item area a fixed depth like the printed pad. */
-  .items .body-fill td { height: 218px; border-bottom: 1px solid #000; }
+  /* The blank space that pads a short invoice to a full page. 200px is what
+     fits beside three line items inside A4 at the 8mm margin above; at 218px
+     the sheet ran ten pixels over and Chrome printed a blank second page. */
+  .items .body-fill td { height: 200px; border-bottom: 1px solid #000; }
   /* Long invoices skip the pad but still need the rule closing the grid. */
   .items .body-close td { border-bottom: 1px solid #000; }
 

@@ -74,7 +74,7 @@ stub('../models/invoiceCounter.model', {
   generateInvoiceNumber: async () => '1/2026-27',
   peekNextInvoiceNumber: async () => '2/2026-27',
 });
-stub('../services/pdfmonkey.service', {
+stub('../services/invoicePdf.service', {
   generateInvoicePdf: async () => ({ downloadUrl: '', docId: '' }),
   getDownloadUrl: async () => 'https://pdf.test/fresh.pdf',
 });

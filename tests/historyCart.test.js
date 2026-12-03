@@ -44,9 +44,9 @@ const { MongoMemoryServer } = require('mongodb-memory-server');
 
 // The PDF service is stood in for before the invoice controller takes its
 // functions from it.
-const pdfmonkey = require('../src/services/pdfmonkey.service');
-pdfmonkey.generateInvoicePdf = async () => ({ downloadUrl: '', docId: '' });
-pdfmonkey.getDownloadUrl = async () => '';
+const invoicePdf = require('../src/services/invoicePdf.service');
+invoicePdf.generateInvoicePdf = async () => ({ downloadUrl: '', docId: '' });
+invoicePdf.getDownloadUrl = async () => '';
 const einvoiceService = require('../src/services/einvoice.service');
 einvoiceService.isEligible = () => false;
 

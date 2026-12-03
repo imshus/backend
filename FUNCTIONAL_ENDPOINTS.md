@@ -112,9 +112,9 @@ This file documents functional details: request payloads, response shapes, valid
 
 4.1 POST /api/v1/invoices/generate
 - Auth required.
-- Body: invoice payload matching template fields expected by PDFMonkey template.
-- Implementation: `invoiceController.generateInvoice` calls `pdfmonkey.service.generateInvoicePdf(payload, filename)` and returns `{ downloadUrl, docId }`.
-- Error cases: PDFMonkey API errors are forwarded as 502/500.
+- Body: invoice payload matching the fields the invoice template expects.
+- Implementation: `invoiceController.generateInvoice` calls `invoicePdf.service.generateInvoicePdf(payload, filename)` and returns `{ downloadUrl, docId }`. The link points at `GET /api/v1/invoices/file/:docId?exp=&sig=` when the server renders its own PDFs.
+- Error cases: renderer failures are forwarded as 502/500 and the invoice is marked `pdfStatus: failure`.
 
 
 5. Wishlist endpoints (detailed)

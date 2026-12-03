@@ -345,7 +345,7 @@ All invoice routes require JWT.
 
 4.1 POST /api/v1/invoices/generate
 - Controller: `invoiceController.generateInvoice`
-- Description: Generate invoice PDF via `pdfmonkey.service.generateInvoicePdf`.
+- Description: Generate invoice PDF via `invoicePdf.service.generateInvoicePdf` (rendered locally by default; `PDF_RENDERER=pdfmonkey` for the hosted service).
 - `piece_count` (optional): how many pieces the invoice bills, a whole number
   from 1 to the number of line items; 1 when absent (the one scanned piece).
   Kept as `pieceCount`. Anything else → 400 before a number is spent.

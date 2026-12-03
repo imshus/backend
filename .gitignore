@@ -31,3 +31,6 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# Invoices this server rendered (PDF_STORAGE_DIR). Back them up, do not commit them.
+data/invoices/

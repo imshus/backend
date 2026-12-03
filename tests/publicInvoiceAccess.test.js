@@ -70,14 +70,14 @@ stub('../models/invoiceCounter.model', {
   generateInvoiceNumber: async () => '1/2026-27',
   peekNextInvoiceNumber: async () => '2/2026-27',
 });
-stub('../services/pdfmonkey.service', {
+stub('../services/invoicePdf.service', {
   generateInvoicePdf: async (payload) => {
     state.generatedPdfPayloads.push(payload);
     return { downloadUrl: 'https://pdf.test/new.pdf', docId: 'doc-1' };
   },
   getDownloadUrl: async () => {
     state.freshUrlCalls += 1;
-    if (state.freshUrlThrows) throw new Error('pdfmonkey unavailable');
+    if (state.freshUrlThrows) throw new Error('renderer unavailable');
     return 'https://pdf.test/fresh.pdf';
   },
 });
