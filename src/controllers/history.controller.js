@@ -4,6 +4,7 @@ const scanHistory = require('../services/scanHistory.service');
 const wishlistHistory = require('../services/wishlistHistory.service');
 const checkoutHistory = require('../services/checkoutHistory.service');
 const { InvalidCursorError } = require('../services/historyPage');
+const { historyAccessFor } = require('../services/historyAccess.service');
 
 /**
  * Settings -> History: Tag scan history, Wishlist history and Checkout
@@ -19,16 +20,37 @@ const unauthorized = (res) =>
 const notFound = (res, message) =>
   res.status(404).json({ success: false, error: 'NOT_FOUND', message });
 
+const forbidden = (res) =>
+  res.status(403).json({
+    success: false,
+    error: 'FORBIDDEN',
+    message: 'This history is not shared with your account.',
+  });
+
+/**
+ * The session as the history services should read it: an employee whose
+ * owner gave them all employees' history is scoped like the owner
+ * (userScope.ownWorkFilter reads `seesAllWork`); everyone else is
+ * unchanged. Returns null when the list itself is not theirs to see.
+ */
+const scopedUser = async (req, list) => {
+  const access = await historyAccessFor(req.user);
+  if (!access[list]) return null;
+  return access.seesAllWork ? { ...req.user, seesAllWork: true } : req.user;
+};
+
 const hasShop = (req) => mongoose.isValidObjectId(String(req.user?.businessId || ''));
 
 /**
  * A list handler: `list(user, { limit, before })` answers
  * { items, nextCursor }. A cursor this server did not hand out is a 400.
  */
-const listHandler = (list) => async (req, res, next) => {
+const listHandler = (list, which) => async (req, res, next) => {
   try {
     if (!hasShop(req)) return unauthorized(res);
-    const page = await list(req.user, { limit: req.query?.limit, before: req.query?.before });
+    const user = await scopedUser(req, which);
+    if (!user) return forbidden(res);
+    const page = await list(user, { limit: req.query?.limit, before: req.query?.before });
     sendSuccess(res, page);
   } catch (err) {
     if (err instanceof InvalidCursorError) {
@@ -39,10 +61,14 @@ const listHandler = (list) => async (req, res, next) => {
 };
 
 /** A one-line handler: `get(user, id)` answers the line, or null for a 404. */
-const itemHandler = (get, param, missing) => async (req, res, next) => {
+const itemHandler = (get, param, missing, which) => async (req, res, next) => {
   try {
     if (!hasShop(req)) return unauthorized(res);
-    const item = await get(req.user, req.params[param]);
+    // A list the employee may not see answers 404 for its lines, as a line
+    // they may not see already does.
+    const user = await scopedUser(req, which);
+    if (!user) return notFound(res, missing);
+    const item = await get(user, req.params[param]);
     if (!item) return notFound(res, missing);
     sendSuccess(res, { item });
   } catch (err) {
@@ -51,19 +77,19 @@ const itemHandler = (get, param, missing) => async (req, res, next) => {
 };
 
 // GET /history/scans: { items: [{ id, scanId, itemName, tagCode, finalMRP, status, createdAt }], nextCursor }
-const getScanHistory = listHandler(scanHistory.listScans);
+const getScanHistory = listHandler(scanHistory.listScans, 'scans');
 // GET /history/scans/:scanId: { item: { scanId, itemName, tagCode, finalMRP, status, createdAt, updatedAt, details, pricing } }
-const getScanHistoryItem = itemHandler(scanHistory.getScan, 'scanId', 'Scan not found in history');
+const getScanHistoryItem = itemHandler(scanHistory.getScan, 'scanId', 'Scan not found in history', 'scans');
 
 // GET /history/wishlist: { items: [{ id, itemName, tagCode, mrp, createdAt }], nextCursor }
-const getWishlistHistory = listHandler(wishlistHistory.listWishlist);
+const getWishlistHistory = listHandler(wishlistHistory.listWishlist, 'wishlist');
 // GET /history/wishlist/:id: { item: { id, ..., snapshot } }
-const getWishlistHistoryItem = itemHandler(wishlistHistory.getWishlistEntry, 'id', 'Wishlist entry not found in history');
+const getWishlistHistoryItem = itemHandler(wishlistHistory.getWishlistEntry, 'id', 'Wishlist entry not found in history', 'wishlist');
 
 // GET /history/checkouts: { items: [{ id, invoiceNumber, pieceCount, pieces, grandTotal, createdAt }], nextCursor }
-const getCheckoutHistory = listHandler(checkoutHistory.listCheckouts);
+const getCheckoutHistory = listHandler(checkoutHistory.listCheckouts, 'checkouts');
 // GET /history/checkouts/:id: { item: { ..., customerName } }
-const getCheckoutHistoryItem = itemHandler(checkoutHistory.getCheckout, 'id', 'Checkout not found in history');
+const getCheckoutHistoryItem = itemHandler(checkoutHistory.getCheckout, 'id', 'Checkout not found in history', 'checkouts');
 
 module.exports = {
   getScanHistory,

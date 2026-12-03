@@ -4,6 +4,7 @@ const redisClient = require('../redis/redisClient');
 const Employee = require('../models/employee.model');
 const licenseService = require('../services/license.service');
 const employeeAccounts = require('../services/employeeAccount.service');
+const employeeCredits = require('../services/employeeCredits.service');
 const otpService = require('../services/otp.service');
 const { isOwnerRole } = require('../services/userScope.service');
 const { normalizeIndianMobile, isStoredPhone } = require('../utils/phone');
@@ -609,6 +610,28 @@ const getEmployeeMpin = async (req, res) => {
   }
 };
 
+/**
+ * What this employee's scanning has used: the scans they ran, what those
+ * cost the wallet, and the last hundred of them. The token an employee
+ * scans with carries their Employee id, so that is what the billing rows
+ * are keyed on.
+ */
+const getEmployeeCredits = async (req, res) => {
+  try {
+    const employee = await findOwnEmployee(req);
+    if (!employee) return res.status(404).json(NOT_FOUND);
+
+    const data = await employeeCredits.creditsUsedBy({
+      businessId: req.user.businessId,
+      userId: employee._id,
+    });
+    return res.status(200).json({ success: true, data });
+  } catch (error) {
+    console.error('Get Employee Credits Error:', error);
+    return res.status(500).json({ success: false, message: 'Server error' });
+  }
+};
+
 const deleteEmployee = async (req, res) => {
   try {
     const employee = await findOwnEmployee(req);
@@ -639,5 +662,6 @@ module.exports = {
   updateEmployee,
   setEmployeeMpin,
   getEmployeeMpin,
+  getEmployeeCredits,
   deleteEmployee
 };

@@ -52,6 +52,9 @@ router.post(
 router.post('/',requireRole('OWNER'), validateInput(createEmployeeSchema), employeeController.createEmployee);
 router.put('/:id/mpin', requireRole('OWNER'), validateInput(employeeMpinSchema), employeeController.setEmployeeMpin);
 router.get('/:id/mpin', requireRole('OWNER'), employeeController.getEmployeeMpin);
+// What this employee's scanning has used: counts, charges and the last
+// hundred scans. The owner's screen only.
+router.get('/:id/credits', requireRole('OWNER'), employeeController.getEmployeeCredits);
 router.put('/:id', requireRole('OWNER'), validateInput(updateEmployeeSchema), employeeController.updateEmployee);
 router.delete('/:id', requireRole('OWNER'), employeeController.deleteEmployee);
 

@@ -40,8 +40,14 @@ const settingsScope = (user) => {
 };
 
 /** The filter that finds only this person's own work; empty for the owner. */
+// `seesAllWork` is set by the history controller for an employee whose
+// owner gave them all employees' history: they then read the shop's work
+// the way the owner does. Nothing else sets it, so every other caller
+// scopes an employee to their own as before.
 const ownWorkFilter = (user) =>
-  isOwnerRole(user?.role) ? {} : { userId: String(user?.userId || '').trim() };
+  isOwnerRole(user?.role) || user?.seesAllWork === true
+    ? {}
+    : { userId: String(user?.userId || '').trim() };
 
 /** The record a user reads: their own when it exists, else the business's. */
 const findScopedSetting = async (Model, scope) => {
