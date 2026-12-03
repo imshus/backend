@@ -131,7 +131,7 @@ const payloadFor = (body, business = DELHI_SHOP) => buildInvoicePayload(body, {
   invoiceDate: '15-10-2026',
 });
 
-const TEMPLATES = ['invoice-pdfmonkey.html', 'invoice-einvoice-pdfmonkey.html'];
+const TEMPLATES = ['invoice.html', 'invoice-einvoice.html'];
 const liquid = new Liquid();
 const render = (payload, template = TEMPLATES[0]) => liquid.parseAndRenderSync(
   fs.readFileSync(path.join(__dirname, '..', 'templates', template), 'utf8'),

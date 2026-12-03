@@ -98,7 +98,8 @@ const invoiceSchema = new mongoose.Schema({
 
   // PDF
   pdfUrl: { type: String, default: null },
-  pdfMonkeyDocId: { type: String, default: null },
+  // The document this server rendered; getDownloadUrl re-signs a link to it.
+  pdfDocId: { type: String, default: null },
   pdfStatus: {
     type: String,
     enum: ['pending', 'generating', 'success', 'failure'],

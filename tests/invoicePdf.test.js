@@ -1,5 +1,5 @@
 /**
- * The invoice PDF rendered here instead of at PDFMonkey.
+ * The invoice PDF, rendered on this server.
  *
  * What is pinned:
  *  - a download link is only good for its own document, and only until it
@@ -23,7 +23,7 @@ const path = require('path');
 process.env.PDF_STORAGE_DIR =
   process.env.PDF_STORAGE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'mrpscan-pdf-'));
 
-const service = require('../src/services/invoicePdfLocal.service');
+const service = require('../src/services/invoicePdf.service');
 
 const SAMPLE = JSON.parse(
   fs.readFileSync(path.join(__dirname, '..', 'templates', 'invoice-sample-data.json'), 'utf8'),

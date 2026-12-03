@@ -74,11 +74,8 @@ const envVarsSchema = joi.object({
   // Where tag uploads land until they are analysed. Point it outside the
   // deploy directory on the server, or a redeploy deletes in-flight scans.
   UPLOAD_DIR: joi.string().allow('').default(''),
-  // Who renders the invoice PDF. "local" fills the template here with Liquid
-  // and prints it with headless Chrome, which costs nothing per document and
-  // keeps every invoice on our own server; "pdfmonkey" is the hosted service
-  // we used before, kept as a fallback that needs no deploy to switch to.
-  PDF_RENDERER: joi.string().valid('local', 'pdfmonkey').default('local'),
+  // The invoice PDF is rendered on this server: the template is filled with
+  // Liquid and printed by headless Chrome.
   // Where the rendered PDFs are kept. Empty means <backend>/data/invoices.
   PDF_STORAGE_DIR: joi.string().allow('').default(''),
   // A Chrome or Edge executable, when the server does not have the one
@@ -88,16 +85,6 @@ const envVarsSchema = joi.object({
   // links — it goes through /invoices/p/:token — so a day is plenty.
   PDF_URL_TTL_SECONDS: joi.number().integer().min(60).max(604800).default(86400),
   PDF_RENDER_TIMEOUT_MS: joi.number().integer().min(5000).max(300000).default(60000),
-  // Invoice PDF rendering; missing config previously surfaced only as a 502 at
-  // request time, so it is declared here to be visible at startup.
-  PDFMONKEY_API_SECRET: joi.string().allow('').default(''),
-  PDFMONKEY_TEMPLATE_ID: joi.string().allow('').default(''),
-  // One PDFMonkey template per document; the ids are account identifiers,
-  // not secrets, so the current ones double as defaults.
-  PDFMONKEY_TEMPLATE_ID_FOR_PREVIEW_INVOICE: joi.string().allow('')
-    .default('EAB5F3BB-F10F-4282-9EF3-3FBB51B88D3D'),
-  PDFMONKEY_TEMPLATE_ID_FOR_E_INVOICE: joi.string().allow('')
-    .default('D1795ED5-9A5D-4BBF-B3AF-EB59DD949E0A'),
   // Origin this API is reachable at from outside. The invoice QR code encodes
   // a URL under it, so it must be the public address, not localhost.
   PUBLIC_BASE_URL: joi.string().uri().default('https://amitaash.com'),
@@ -189,18 +176,11 @@ module.exports = {
   einvoice: {
     credKey: envVars.EINVOICE_CRED_KEY,
   },
-  pdfRenderer: envVars.PDF_RENDERER,
-  invoicePdfLocal: {
+  invoicePdf: {
     dir: envVars.PDF_STORAGE_DIR || '',
     chromePath: envVars.PDF_CHROME_PATH || '',
     urlTtlSeconds: envVars.PDF_URL_TTL_SECONDS,
     timeoutMs: envVars.PDF_RENDER_TIMEOUT_MS,
-  },
-  pdfmonkey: {
-    apiSecret: envVars.PDFMONKEY_API_SECRET,
-    templateId: envVars.PDFMONKEY_TEMPLATE_ID,
-    previewTemplateId: envVars.PDFMONKEY_TEMPLATE_ID_FOR_PREVIEW_INVOICE,
-    eInvoiceTemplateId: envVars.PDFMONKEY_TEMPLATE_ID_FOR_E_INVOICE,
   },
   billing: {
     timezone: envVars.BILLING_TIMEZONE,

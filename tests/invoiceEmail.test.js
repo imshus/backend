@@ -30,7 +30,7 @@ const reset = (invoice = {}) => {
       grandTotal: 152345.5,
       pdfStatus: 'success',
       pdfUrl: 'https://pdf.test/stored.pdf',
-      pdfMonkeyDocId: 'doc-1',
+      pdfDocId: 'doc-1',
       publicToken: 'a'.repeat(32),
       ...invoice,
     },
@@ -168,7 +168,7 @@ test('503 while SMTP is not set up, so the app opens the mail app instead', asyn
 
 test('an Email tapped while the PDF renders waits for it, then sends', async () => {
   reset({ pdfStatus: 'pending' });
-  state.polls = [{ pdfStatus: 'pending' }, { pdfStatus: 'success', pdfUrl: 'https://pdf.test/new.pdf', pdfMonkeyDocId: 'doc-2' }];
+  state.polls = [{ pdfStatus: 'pending' }, { pdfStatus: 'success', pdfUrl: 'https://pdf.test/new.pdf', pdfDocId: 'doc-2' }];
   const res = await call();
   assert.equal(res.statusCode, 200);
   assert.equal(state.sent.length, 1);

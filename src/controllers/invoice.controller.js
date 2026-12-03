@@ -17,8 +17,7 @@ function reservationOwner(businessId, user) {
   return `${businessId}:${user?.userId || ''}`;
 }
 const { ownWorkFilter } = require('../services/userScope.service');
-const { generateInvoicePdf, getDownloadUrl } = require('../services/invoicePdf.service');
-const invoicePdfLocal = require('../services/invoicePdfLocal.service');
+const invoicePdf = require('../services/invoicePdf.service');
 const einvoiceService = require('../services/einvoice.service');
 const mailService = require('../services/mail.service');
 const redisService = require('../services/redis.service');
@@ -86,16 +85,15 @@ const fetchInvoicePdf = async (downloadUrl) => {
 
 /**
  * The rendered PDF of an invoice whose pdfStatus is success, downloaded from
- * a freshly signed PDFMonkey link (or the stored one, which may still be
- * valid for a recent invoice) and written to the Redis copy the QR code is
- * served from. Null when there is no link at all; throws when the download
- * fails.
+ * a freshly signed link (or the stored one, which may still be valid for a
+ * recent invoice) and written to the Redis copy the QR code is served from.
+ * Null when there is no link at all; throws when the download fails.
  */
 const downloadStoredPdf = async (invoice, publicToken) => {
   let downloadUrl = invoice.pdfUrl;
-  if (invoice.pdfMonkeyDocId) {
+  if (invoice.pdfDocId) {
     try {
-      downloadUrl = await getDownloadUrl(invoice.pdfMonkeyDocId);
+      downloadUrl = await invoicePdf.getDownloadUrl(invoice.pdfDocId);
     } catch (urlErr) {
       console.warn('[Invoice] Could not refresh download URL:', urlErr.message);
     }
@@ -158,7 +156,7 @@ const formatInr = (value) => {
 /**
  * Adds the durable invoice URL to a record on its way out.
  *
- * The stored pdfUrl is a signed PDFMonkey link that expires within hours, so
+ * The stored pdfUrl is a signed link that expires within a day, so
  * the app must not rely on it when reopening an older invoice. Invoices created
  * before public tokens existed have none, and simply get no invoiceUrl.
  *
@@ -312,7 +310,7 @@ const buildInvoicePayload = (body, context) => {
     const roundedOff = rupees(figures.roundedOffPaise);
     const roundedTotal = rupees(figures.grandPaise);
 
-    // 4. Build the PDFMonkey payload exactly matching the template schema
+    // 4. Build the payload exactly matching the template schema
     const pdfPayload = {
       company_name: business?.tradeName || business?.legalName || '',
       company_address: business?.address || '',
@@ -465,7 +463,7 @@ const buildInvoicePayload = (body, context) => {
   return pdfPayload;
 };
 
-const INVOICE_TEMPLATE_PATH = path.join(__dirname, '..', '..', 'templates', 'invoice-pdfmonkey.html');
+const INVOICE_TEMPLATE_PATH = path.join(__dirname, '..', '..', 'templates', 'invoice.html');
 const liquid = new Liquid();
 
 /**
@@ -638,7 +636,7 @@ const generateInvoice = async (req, res, next) => {
     const invoiceDownloadUrl = `${invoiceUrl}?download=1`;
 
     // Rendered here as a data URI so the PDF has no external image dependency:
-    // PDFMonkey would otherwise print an empty box if the fetch failed.
+    // The template would otherwise print an empty box if the fetch failed.
     // This invoice's visible QR always resolves to the exact PDF generated
     // below. Keep any IRP/e-invoice payload separately so caller-provided data
     // can never replace the download link printed for the customer.
@@ -668,7 +666,7 @@ const generateInvoice = async (req, res, next) => {
       figures,
     });
 
-    // 5. Save invoice record (status: pending) before hitting PDFMonkey
+    // 5. Save invoice record (status: pending) before rendering
     const invoice = await Invoice.create({
       businessId,
       invoiceNumber,
@@ -705,7 +703,7 @@ const generateInvoice = async (req, res, next) => {
 
     // 6. Answer now; render the PDF in the background.
     //
-    // The PDFMonkey render was the slow part of every Share, Download, Email
+    // The render was the slow part of every Share, Download, Email
     // and Print, and nothing in the response depends on it: the durable
     // invoiceUrl answers 409 until the PDF exists and the app polls that,
     // and the app can print its own copy from the same template meanwhile.
@@ -764,7 +762,7 @@ const generateInvoice = async (req, res, next) => {
 
       let pdfResult;
       try {
-        pdfResult = await generateInvoicePdf(pdfPayload, pdfFilename);
+        pdfResult = await invoicePdf.generateInvoicePdf(pdfPayload, pdfFilename);
       } catch (pdfErr) {
         console.error('[Invoice] PDF generation failed:', pdfErr.message);
         try {
@@ -777,7 +775,7 @@ const generateInvoice = async (req, res, next) => {
       try {
         await Invoice.findByIdAndUpdate(invoice._id, {
           pdfUrl: pdfResult.downloadUrl,
-          pdfMonkeyDocId: pdfResult.docId,
+          pdfDocId: pdfResult.docId,
           pdfStatus: 'success',
         });
       } catch (updateErr) {
@@ -803,7 +801,7 @@ const generateInvoice = async (req, res, next) => {
     return sendSuccess(res, {
       invoiceNumber,
       invoiceDate,
-      // The signed PDFMonkey link does not exist yet; the app uses invoiceUrl.
+      // The signed link does not exist yet; the app uses invoiceUrl.
       pdfUrl: '',
       invoiceId: invoice._id,
       invoiceUrl,
@@ -868,7 +866,7 @@ const reserveInvoiceQr = async (req, res, next) => {
  * 128 bits of randomness and identifies exactly one invoice.
  *
  * Serves the Redis copy when available. On a cache miss it rebuilds the cache
- * from the MongoDB record and a fresh PDFMonkey URL. The client never sees the
+ * from the MongoDB record and a freshly signed URL. The client never sees the
  * provider's signed, short-lived URL.
  */
 const getPublicInvoice = async (req, res, next) => {
@@ -892,7 +890,7 @@ const getPublicInvoice = async (req, res, next) => {
     }
 
     const invoice = await Invoice.findOne({ publicToken: token })
-      .select('invoiceNumber pdfMonkeyDocId pdfUrl pdfStatus')
+      .select('invoiceNumber pdfDocId pdfUrl pdfStatus')
       .lean();
 
     if (!invoice) {
@@ -999,7 +997,7 @@ const emailInvoice = async (req, res, next) => {
       return sendError(res, 'Unauthorized', 401);
     }
     const invoice = await Invoice.findOne({ _id: req.params.id, businessId, ...ownWorkFilter(req.user) })
-      .select('invoiceNumber invoiceDate companyName customerName customerEmail grandTotal pdfStatus pdfUrl pdfMonkeyDocId publicToken')
+      .select('invoiceNumber invoiceDate companyName customerName customerEmail grandTotal pdfStatus pdfUrl pdfDocId publicToken')
       .lean();
     if (!invoice) {
       return sendError(res, 'Invoice not found', 404);
@@ -1020,7 +1018,7 @@ const emailInvoice = async (req, res, next) => {
     const waitUntil = Date.now() + waitMs;
     while (!['success', 'failure'].includes(invoice.pdfStatus) && Date.now() < waitUntil) {
       await new Promise((resolve) => setTimeout(resolve, Math.max(10, Math.min(750, waitMs / 5))));
-      const fresh = await Invoice.findById(invoice._id).select('pdfStatus pdfUrl pdfMonkeyDocId').lean();
+      const fresh = await Invoice.findById(invoice._id).select('pdfStatus pdfUrl pdfDocId').lean();
       if (!fresh) break;
       Object.assign(invoice, fresh);
     }
@@ -1114,14 +1112,14 @@ const getNextInvoiceNumber = async (req, res, next) => {
  * An invoice rendered on this server, handed back to whoever holds a link we
  * signed. No session: the signature and its expiry are the authorisation,
  * which is what lets the link be passed to a customer or fetched by our own
- * Redis warm-up. Only reachable when this server renders its own PDFs.
+ * Redis warm-up.
  */
 const getRenderedInvoiceFile = async (req, res) => {
   const { docId } = req.params;
-  if (!invoicePdfLocal.verifyLink(docId, req.query?.exp, req.query?.sig)) {
+  if (!invoicePdf.verifyLink(docId, req.query?.exp, req.query?.sig)) {
     return sendError(res, 'This invoice link is not valid or has expired', 403);
   }
-  const stored = await invoicePdfLocal.readStoredPdf(docId);
+  const stored = await invoicePdf.readStoredPdf(docId);
   if (!stored) {
     return sendError(res, 'Invoice PDF not found', 404);
   }

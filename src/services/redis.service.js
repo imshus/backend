@@ -6,8 +6,8 @@ const { scanExpiredError } = require('../utils/scanAccess');
 // 24 hours
 const TTL = 24 * 60 * 60;
 // Invoice PDFs are immutable after generation. Keep a longer-lived copy in
-// Redis so a QR scan can download the document without calling PDFMonkey.
-// MongoDB + the PDFMonkey document id remain the durable fallback after expiry.
+// Redis so a QR scan can download the document without rendering it again.
+// MongoDB + the stored PDF remain the durable fallback after expiry.
 const INVOICE_PDF_TTL = config.invoicePdfCache?.ttlSeconds || (7 * 24 * 60 * 60);
 const MAX_INVOICE_PDF_BYTES = config.invoicePdfCache?.maxBytes || (15 * 1024 * 1024);
 const memoryStore = new Map();

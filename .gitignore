@@ -17,8 +17,6 @@ npm-debug.log*
 src/uploads/*
 !src/uploads/.gitkeep
 
-# Backups of the live PDFMonkey template, written by scripts/pushInvoiceTemplate.js
-templates/backups/
 
 # Logs
 logs/

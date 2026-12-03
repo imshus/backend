@@ -58,17 +58,15 @@ This document summarizes all major backend services, their responsibilities, key
   - `mcx.service` reads cached MCX rate; returns fallback when cache missing.
 
 8. `invoicePdf.service` — Invoice PDF generation
-- Files: `backend/src/services/invoicePdf.service.js` (chooses),
-  `backend/src/services/invoicePdfLocal.service.js` (default),
-  `backend/src/services/pdfmonkey.service.js` (fallback)
+- File: `backend/src/services/invoicePdf.service.js`
 - Responsibilities:
-  - `PDF_RENDERER=local` (default): fills `templates/invoice-pdfmonkey.html`
-    (or `invoice-einvoice-pdfmonkey.html` when the payload carries an IRN)
-    with Liquid and prints it with headless Chrome, in-process. The file is
-    stored under `PDF_STORAGE_DIR` and handed back as a signed, expiring
-    link on this server (`GET /api/v1/invoices/file/:docId`).
-  - `PDF_RENDERER=pdfmonkey`: the hosted service, same two calls.
-  - Both return `{ downloadUrl, docId }`; `getDownloadUrl(docId)` re-signs.
+  - Fills `templates/invoice.html` (or `invoice-einvoice.html` when the
+    payload carries an IRN) with Liquid and prints it with headless Chrome,
+    in-process. The file is stored under `PDF_STORAGE_DIR` and handed back
+    as a signed, expiring link on this server
+    (`GET /api/v1/invoices/file/:docId`).
+  - Returns `{ downloadUrl, docId }`; `getDownloadUrl(docId)` re-signs one
+    later, which is what a reprint needs.
 
 9. `otp.service` / `registration.service`
 - Files: `backend/src/services/otp.service.js`, `backend/src/services/registration.service.js`

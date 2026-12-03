@@ -192,7 +192,7 @@ test('an unknown token returns 404', async () => {
   assert.deepEqual(state.findOneQuery, { publicToken: VALID });
 });
 
-test('a Redis cache hit downloads the PDF without MongoDB or PDFMonkey', async () => {
+test('a Redis cache hit downloads the PDF without MongoDB or the renderer', async () => {
   reset();
   state.cachedInvoice = {
     invoiceNumber: '19/2026-27',
@@ -211,7 +211,7 @@ test('a Redis cache hit downloads the PDF without MongoDB or PDFMonkey', async (
 
 test('an invoice whose PDF is not ready returns 409, not a broken download', async () => {
   reset();
-  state.invoice = { invoiceNumber: '1/2026-27', pdfStatus: 'pending', pdfMonkeyDocId: 'doc-1' };
+  state.invoice = { invoiceNumber: '1/2026-27', pdfStatus: 'pending', pdfDocId: 'doc-1' };
   const res = await call(VALID);
   assert.equal(res.statusCode, 409);
   assert.equal(state.fetchedUrls.length, 0);
@@ -222,7 +222,7 @@ test('a ready invoice serves the PDF using a freshly signed URL', async () => {
   state.invoice = {
     invoiceNumber: '19/2026-27',
     pdfStatus: 'success',
-    pdfMonkeyDocId: 'doc-1',
+    pdfDocId: 'doc-1',
     pdfUrl: 'https://pdf.test/stale.pdf',
   };
   const res = await call(VALID);
@@ -241,7 +241,7 @@ test('a filename with path characters cannot escape the Content-Disposition head
   state.invoice = {
     invoiceNumber: 'bad"/..\\name',
     pdfStatus: 'success',
-    pdfMonkeyDocId: 'doc-1',
+    pdfDocId: 'doc-1',
     pdfUrl: 'https://pdf.test/stale.pdf',
   };
   const res = await call(VALID);
@@ -250,13 +250,13 @@ test('a filename with path characters cannot escape the Content-Disposition head
   assert.ok(!disposition.includes('/') && !disposition.includes('\\'), disposition);
 });
 
-test('it falls back to the stored URL when PDFMonkey cannot be reached', async () => {
+test('it falls back to the stored URL when a fresh link cannot be signed', async () => {
   reset();
   state.freshUrlThrows = true;
   state.invoice = {
     invoiceNumber: '19/2026-27',
     pdfStatus: 'success',
-    pdfMonkeyDocId: 'doc-1',
+    pdfDocId: 'doc-1',
     pdfUrl: 'https://pdf.test/stored.pdf',
   };
   const res = await call(VALID);
@@ -267,7 +267,7 @@ test('it falls back to the stored URL when PDFMonkey cannot be reached', async (
 test('an invoice with no usable PDF URL returns 404 rather than fetching undefined', async () => {
   reset();
   state.freshUrlThrows = true;
-  state.invoice = { invoiceNumber: '19/2026-27', pdfStatus: 'success', pdfMonkeyDocId: 'doc-1', pdfUrl: null };
+  state.invoice = { invoiceNumber: '19/2026-27', pdfStatus: 'success', pdfDocId: 'doc-1', pdfUrl: null };
   const res = await call(VALID);
   assert.equal(res.statusCode, 404);
   assert.equal(state.fetchedUrls.length, 0);
@@ -277,7 +277,7 @@ test('scanning the QR shows the invoice inline, and ?download=1 saves it', async
   const ready = {
     invoiceNumber: '19/2026-27',
     pdfStatus: 'success',
-    pdfMonkeyDocId: 'doc-1',
+    pdfDocId: 'doc-1',
     pdfUrl: 'https://pdf.test/stored.pdf',
   };
 
@@ -310,7 +310,7 @@ test('an upstream failure surfaces as 502, not a truncated PDF', async () => {
   state.invoice = {
     invoiceNumber: '19/2026-27',
     pdfStatus: 'success',
-    pdfMonkeyDocId: 'doc-1',
+    pdfDocId: 'doc-1',
     pdfUrl: 'https://pdf.test/stored.pdf',
   };
   const res = await call(VALID);
