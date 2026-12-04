@@ -45,8 +45,19 @@ function parseArgs(argv) {
 const tenDigits = (phone) => String(phone || '').replace(/\D/g, '').slice(-10);
 
 /**
- * The shop behind a sign-in number, read without writing anything: the
- * licence recorded against the number, else the owner account with it.
+ * The shop behind a sign-in number, read without writing anything.
+ *
+ * The ACCOUNT is the anchor, never the licence. phone is unique on
+ * business_users, so a number names exactly one account and therefore exactly
+ * one shop — the one that number actually signs in to.
+ *
+ * organization_licenses cannot be searched by ownerPhone for this: a shop that
+ * registered, was removed and registered again leaves its old licence rows
+ * behind, each still carrying the owner's number, and nothing marks which one
+ * is live. Reading the licence first picked one of those dead rows and the
+ * licence was granted to a business nobody can log in to — which is exactly
+ * what happened to three shops on 4 Dec 2026. Any such leftovers are listed,
+ * so support can see why a shop's number shows up several times.
  */
 async function findShop(phone) {
   const normalized = tenDigits(phone);
@@ -54,20 +65,25 @@ async function findShop(phone) {
     throw new Error('--phone must be the 10-digit number the owner signs in with');
   }
 
-  let license = await OrganizationLicense.findOne({ ownerPhone: normalized }).lean();
-  let businessId = license?.businessId ?? null;
-
-  if (!businessId) {
-    const owner = await BusinessUser.findOne({ phone: normalized, role: 'OWNER' })
-      .sort({ createdAt: 1 })
-      .lean();
-    if (!owner) return null;
-    businessId = owner.businessId;
-    license = await OrganizationLicense.findOne({ businessId }).lean();
+  const account = await BusinessUser.findOne({ phone: normalized }).lean();
+  if (!account) return null;
+  if (String(account.role || '').toUpperCase() !== 'OWNER') {
+    throw new Error(
+      `${normalized} is an employee's number (role ${account.role}). A licence belongs to the shop, `
+        + "so run this with the owner's sign-in number.",
+    );
   }
 
-  const business = await Business.findById(businessId).lean();
-  return { phone: normalized, businessId, business, license };
+  const businessId = account.businessId;
+  const [business, license, otherRows] = await Promise.all([
+    Business.findById(businessId).lean(),
+    OrganizationLicense.findOne({ businessId }).lean(),
+    OrganizationLicense.find({ ownerPhone: normalized, businessId: { $ne: businessId } })
+      .select('businessId licenseStatus')
+      .lean(),
+  ]);
+
+  return { phone: normalized, businessId, business, license, account, otherRows };
 }
 
 /**
@@ -88,9 +104,23 @@ async function grantLicense({ phone, apply = false, amount = 0, bonus = true, cr
   console.log(`shop        ${shop.business?.tradeName || shop.business?.legalName || '(no name)'}`);
   console.log(`gstin       ${shop.business?.gstNumber || '(none)'}`);
   console.log(`businessId  ${shop.businessId}`);
+  console.log(`account     ${shop.account._id}  (last signed in ${shop.account.lastLoginAt ? new Date(shop.account.lastLoginAt).toISOString() : 'never'})`);
   console.log(`licence     ${status}`);
   if (shop.license?.trialEndDate) {
     console.log(`trial ends  ${new Date(shop.license.trialEndDate).toISOString()}`);
+  }
+
+  // Said out loud so nobody goes looking for the licence on one of these and
+  // concludes the grant did not work.
+  if (shop.otherRows?.length) {
+    console.log(
+      `\n${shop.otherRows.length} leftover licence row(s) carry this number from registrations that are gone.`,
+    );
+    console.log('They belong to no account and are not touched:');
+    for (const row of shop.otherRows) {
+      console.log(`  businessId ${row.businessId}  ${row.licenseStatus}`);
+    }
+    console.log('');
   }
 
   if (shop.license?.licenseStatus === 'PERMANENT_LICENSE') {
