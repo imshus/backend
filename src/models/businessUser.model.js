@@ -107,6 +107,17 @@ const businessUserSchema = new mongoose.Schema({
   lastLoginAt: {
     type: Date
   },
+  // When this account was last seen using the app, and on which kind of
+  // phone, written from the X-Client-Platform header on their requests and
+  // at most once every few minutes (services/lastSeen.service).
+  lastSeenAt: {
+    type: Date
+  },
+  lastPlatform: {
+    type: String,
+    enum: ['ios', 'android', 'web', ''],
+    default: ''
+  },
   passwordResetNonceHash: {
     type: String,
     select: false

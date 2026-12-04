@@ -1,4 +1,5 @@
 const authService = require('../services/auth.service');
+const lastSeen = require('../services/lastSeen.service');
 
 const normalizeRole = (role) => String(role || '').trim().toUpperCase();
 const SUPER_ROLES = new Set(['SUPER', 'SUPER_ADMIN', 'SUPERADMIN', 'SUPER ADMIN']);
@@ -13,6 +14,9 @@ const authenticateJWT = (req, res, next) => {
   try {
     const payload = authService.verifyAccessToken(token);
     req.user = payload;
+    // Every authenticated request is a visit; the service decides how often
+    // that is worth writing down, and never delays this one.
+    lastSeen.touch(req);
     next();
   } catch (err) {
     return res.status(401).json({ success: false, error: 'UNAUTHORIZED', message: 'Token is invalid or expired' });
@@ -29,6 +33,7 @@ const authenticateJWTOptional = (req, res, next) => {
   try {
     const payload = authService.verifyAccessToken(token);
     req.user = payload;
+    lastSeen.touch(req);
     return next();
   } catch (err) {
     return res.status(401).json({ success: false, error: 'UNAUTHORIZED', message: 'Token is invalid or expired' });
