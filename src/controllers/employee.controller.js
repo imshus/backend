@@ -77,7 +77,7 @@ const OTP_REFUSALS = {
 
 const EMPLOYEE_PHONE_FLOW = 'EMPLOYEE_PHONE';
 const OTP_TTL_SECONDS = 10 * 60; // as otp.service stores it
-const OTP_RESEND_AFTER_SECONDS = 30;
+const OTP_RESEND_AFTER_SECONDS = 60;
 
 /** Whether the request carries the proof for this shop and this number. */
 const phoneVerified = (body, businessId, phone) =>

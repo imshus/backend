@@ -283,7 +283,7 @@ test('the code goes to the caller\'s own phone, masked in the answer and never i
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(body, {
     success: true,
-    data: { phoneMasked: '+91 •••••00001', expiresInSeconds: 600, resendAfterSeconds: 30 },
+    data: { phoneMasked: '+91 •••••00001', expiresInSeconds: 600, resendAfterSeconds: 60 },
   });
   assert.equal(msg91.sent.length, before + 1, 'one SMS');
   assert.equal(msg91.sent.at(-1).mobile, '919500000001', 'to the owner\'s own phone');

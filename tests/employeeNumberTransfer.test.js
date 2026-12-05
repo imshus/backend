@@ -388,7 +388,7 @@ test('another shop\'s owner: check-phone and the OTP say so, and the proved add 
     data: {
       phone,
       expiresInSeconds: 600,
-      resendAfterSeconds: 30,
+      resendAfterSeconds: 60,
       transfer: { kind: 'owner', sameShop: false },
     },
   });

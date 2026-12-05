@@ -222,7 +222,7 @@ test('sending a code texts the number once, stores it for this shop, and never a
   assert.equal(status, 200, JSON.stringify(body));
   assert.deepEqual(body, {
     success: true,
-    data: { phone: '9820000001', expiresInSeconds: 600, resendAfterSeconds: 30 },
+    data: { phone: '9820000001', expiresInSeconds: 600, resendAfterSeconds: 60 },
   });
   assert.equal(msg91.sent.length, before + 1);
   const code = lastCodeTo('9820000001');

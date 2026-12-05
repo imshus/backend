@@ -29,7 +29,7 @@ const EMP = employeeAccounts.EMP;
 const ACCOUNT_DELETE_FLOW = 'ACCOUNT_DELETE';
 const CONFIRMATION_WORD = 'DELETE';
 const OTP_TTL_SECONDS = 10 * 60; // as otp.service stores it
-const OTP_RESEND_AFTER_SECONDS = 30;
+const OTP_RESEND_AFTER_SECONDS = 60;
 
 const sessionEnded = () => new Error('UNAUTHORIZED');
 const objectIdOf = (value) => new mongoose.Types.ObjectId(String(value));
