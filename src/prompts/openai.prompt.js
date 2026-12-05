@@ -15,6 +15,20 @@ Wt / WT / W.T / Weight       → Gross Weight
 NWt / NW / NetWt             → Net Weight
 Dia / DiaWt / DWt            → Diamond Weight (Carats)
 CS / CSWt / ColWt            → Colour Stone Weight
+Ct / St / Stn / CStn / Clr Stn / Clr / Colour / Colour Stone / Stone
+                             → Colour Stone Weight
+
+Every label in the two lines above, written in any case, with or without
+dots or spaces (C.S, C S, Clr.Stn, CLR STN, Col Stone, Color Stone), is a
+COLOUR STONE line: put its weight, pieces and rate in the colorstones
+fields, never in the diamond fields. Two of them need care:
+- "St" / "Stn" / "Stone" is a colour stone only when it labels a weight
+  (St 1.25, Stn 0.80 ct). "ST NO", "St.No", "Style" and "Stn No" are the
+  style / serial number, not a stone.
+- "Ct" is a colour stone only when it stands as the line's label, before a
+  value (Ct 0.45). "ct" written after a number (0.45 ct, Dia 0.25ct) is just
+  the carat unit of that line.
+A line labelled Dia / DW / D.Wt / Diamond stays a diamond line.
 
 A tag that labels the metal's weight simply "Weight" or "Wt", with no
 "Gross" or "Net" in front of it, means GROSS weight. Read it as
@@ -1318,7 +1332,7 @@ const getUserPrompt = (jewelleryType, scanType, scannerSettings = {}) => {
 Purity may appear as Tunch value (750/916/999) or Karat (18K/22K/24K).`,
     SILVER: `Focus on: netWeight (silver weight), purity (925/999), labour.`,
     COLOUR_STONE: `Focus on: grossWeight, netWeight, purity, labour, coloredStoneWeight, coloredStonePieces, coloredStoneRate, coloredStoneQuality.
-CS = Colour Stone. Stone types: Red, Blue, Green, Pink, Clean.`,
+CS = Colour Stone, as are Ct, St, Stn, CStn, Clr Stn, Clr, Colour, Colour Stone and Stone used as a weight label. Stone types: Red, Blue, Green, Pink, Clean.`,
   };
 
   const context = typeContext[jewelleryType] || typeContext.DIAMOND;
