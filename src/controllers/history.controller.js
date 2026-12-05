@@ -3,12 +3,13 @@ const { sendSuccess } = require('../utils/apiResponse');
 const scanHistory = require('../services/scanHistory.service');
 const wishlistHistory = require('../services/wishlistHistory.service');
 const checkoutHistory = require('../services/checkoutHistory.service');
+const estimateHistory = require('../services/estimateHistory.service');
 const { InvalidCursorError } = require('../services/historyPage');
 const { historyAccessFor } = require('../services/historyAccess.service');
 
 /**
- * Settings -> History: Tag scan history, Wishlist history and Checkout
- * history, each a list (newest first, paged by ?limit=30&before=<cursor>)
+ * Settings -> History: Tag scan history, Wishlist history, Checkout
+ * history and Estimates, each a list (newest first, paged by ?limit=30&before=<cursor>)
  * and a page per line. The owner sees the shop's, an employee their own (the
  * rule GET /invoices keeps); a line the session may not see is a 404, as one
  * that does not exist.
@@ -91,7 +92,34 @@ const getCheckoutHistory = listHandler(checkoutHistory.listCheckouts, 'checkouts
 // GET /history/checkouts/:id: { item: { ..., customerName } }
 const getCheckoutHistoryItem = itemHandler(checkoutHistory.getCheckout, 'id', 'Checkout not found in history', 'checkouts');
 
+// GET /history/estimates: { items: [{ id, scanId, itemName, tagCode, pieceCount, total, createdAt }], nextCursor }
+const getEstimateHistory = listHandler(estimateHistory.listEstimates, 'estimates');
+// GET /history/estimates/:id: { item: { ..., breakdown, pieces } }
+const getEstimateHistoryItem = itemHandler(estimateHistory.getEstimate, 'id', 'Estimate not found in history', 'estimates');
+
+/**
+ * POST /history/estimates: the app records an Estimated Invoice it just
+ * sent out (shared, downloaded, emailed or printed). Any signed-in account
+ * of the shop may record its own; a repeat of the same estimate is a no-op.
+ * Body: { estimateKey, total, scanId?, itemName?, tagCode?, breakdown?, pieces? }.
+ */
+const recordEstimate = async (req, res, next) => {
+  try {
+    if (!hasShop(req)) return unauthorized(res);
+    const result = await estimateHistory.recordEstimate(req.user, req.body || {});
+    sendSuccess(res, result);
+  } catch (err) {
+    if (err?.message === 'ESTIMATE_INVALID') {
+      return res.status(400).json({ success: false, error: 'ESTIMATE_INVALID', message: 'The estimate needs a key and a total.' });
+    }
+    next(err);
+  }
+};
+
 module.exports = {
+  getEstimateHistory,
+  getEstimateHistoryItem,
+  recordEstimate,
   getScanHistory,
   getScanHistoryItem,
   getWishlistHistory,

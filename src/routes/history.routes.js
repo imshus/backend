@@ -22,4 +22,11 @@ router.get('/checkouts', historyController.getCheckoutHistory);
 // GET /api/v1/history/checkouts/:id – one, for the cart page
 router.get('/checkouts/:id', historyController.getCheckoutHistoryItem);
 
+// GET /api/v1/history/estimates?limit=30&before=<cursor> – Estimated Invoices sent out, newest first
+router.get('/estimates', historyController.getEstimateHistory);
+// GET /api/v1/history/estimates/:id – one, with its figures
+router.get('/estimates/:id', historyController.getEstimateHistoryItem);
+// POST /api/v1/history/estimates – the app records an estimate it just sent
+router.post('/estimates', historyController.recordEstimate);
+
 module.exports = router;
