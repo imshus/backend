@@ -1,72 +1,36 @@
 const axios = require('axios');
 const config = require('../config/env');
 
-// Sandbox (sandbox.co.in) GST verification.
-// Auth: POST /authenticate with x-api-key + x-api-secret -> JWT access token (valid 24h).
-// Search: POST /gst/compliance/public/gstin/search with { gstin } -> GSTN public data.
+// GSTIN verification through gstin.cloud (Dec 2026; replaced Sandbox).
+// GET https://gstin.cloud/api/v1/verify/{GSTIN} with header X-API-Key.
+// 1 credit per live lookup; a not-found (404) or malformed (422) GSTIN and
+// any failed call are not charged, and a GSTIN re-checked within 60 s is free.
 
-const SANDBOX_BASE_URL = 'https://api.sandbox.co.in';
+const GSTIN_CLOUD_BASE_URL = 'https://gstin.cloud/api/v1';
 /** The GSTIN check runs while the person waits on sign-up or Profile. */
 const GST_TIMEOUT_MS = 15_000;
 
-let accessToken = null;
-let tokenExpiry = 0;
-
-const getAccessToken = async () => {
-  if (accessToken && Date.now() < tokenExpiry) {
-    return accessToken;
-  }
-
-  try {
-    const response = await axios.post(`${SANDBOX_BASE_URL}/authenticate`, null, {
-      headers: {
-        'x-api-key': config.sandbox.apiKey,
-        'x-api-secret': config.sandbox.apiSecret,
-        'x-api-version': config.sandbox.apiVersion,
-        'Content-Type': 'application/json'
-      },
-      timeout: GST_TIMEOUT_MS,
-    });
-
-    const token = response.data?.data?.access_token || response.data?.access_token;
-    if (!token) {
-      throw new Error('No access token in Sandbox authenticate response');
-    }
-
-    accessToken = token;
-    // Sandbox tokens are valid for 24 hours; refresh after 23h to stay safe.
-    tokenExpiry = Date.now() + 23 * 60 * 60 * 1000;
-
-    return accessToken;
-  } catch (error) {
-    console.error('[GST Service] Failed to obtain Sandbox access token:', error.response?.data || error.message);
-    throw new Error('GST_AUTH_FAILED');
-  }
-};
-
-const formatAddress = (addrObj) => {
-  if (!addrObj) return '';
-  const fields = [
-    addrObj.bno,
-    addrObj.flno,
-    addrObj.bnm,
-    addrObj.st,
-    addrObj.loc,
-    addrObj.city,
-    addrObj.dst,
-    addrObj.stcd,
-    addrObj.pncd
-  ];
-  return fields
-    .filter(field => field && String(field).trim() !== '')
-    .map(field => String(field).trim())
-    .join(', ');
-};
-
 const GSTIN_PATTERN = /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/;
+const GSTIN_CHARSET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+
+/**
+ * The 15th character of a GSTIN is a check character over the first 14
+ * (mod-36, alternating weights 1 and 2). A typo fails it, so the number is
+ * refused here without spending a lookup.
+ */
+const hasValidCheckChar = (gstin) => {
+  let sum = 0;
+  for (let i = 0; i < 14; i += 1) {
+    const product = GSTIN_CHARSET.indexOf(gstin[i]) * (i % 2 === 0 ? 1 : 2);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return GSTIN_CHARSET[(36 - (sum % 36)) % 36] === gstin[14];
+};
+
+const isWellFormedGstin = (gstin) => GSTIN_PATTERN.test(gstin) && hasValidCheckChar(gstin);
 
 // GST_VERIFY_MODE=mock (dev only): accept any structurally valid GSTIN and
-// return stub details so registration can be exercised without Sandbox keys.
+// return stub details so registration can be exercised without an API key.
 const mockVerifyGST = (gstNumber) => {
   const gstin = gstNumber.toUpperCase();
   if (!GSTIN_PATTERN.test(gstin)) {
@@ -90,78 +54,74 @@ const mockVerifyGST = (gstNumber) => {
   };
 };
 
-const verifyGST = async (gstNumber) => {
+/** gstin.cloud's `data` object in the shape the rest of the server reads. */
+const mapGstinCloud = (data, gstin, isSampleData) => {
+  const legalName = data.legal_name || data.trade_name || '';
+  const tradeName = data.trade_name || data.legal_name || '';
+  const companyType = data.constitution || data.taxpayer_type || 'Regular';
+  return {
+    // A gstin.cloud sandbox key answers with sample data: treat it like the
+    // dev stub so it is never saved over a shop's real details.
+    ...(isSampleData ? { isMock: true } : {}),
+    gstNumber: data.gstin || gstin,
+    legalName,
+    tradeName,
+    businessType: companyType, // Kept for backward compatibility
+    companyType,
+    address: data.address || 'N/A',
+    stateCode: data.state_code || gstin.substring(0, 2),
+    stateName: data.state || '',
+    pincode: data.pincode || '',
+    gstStatus: data.status || 'Active'
+  };
+};
+
+const verifyGST = async (gstNumber, deps = { axios }) => {
   if (!gstNumber || gstNumber.length < 15) {
-      throw new Error('INVALID_GST_NUMBER');
+    throw new Error('INVALID_GST_NUMBER');
   }
 
   if (config.gstVerifyMode === 'mock') {
     return mockVerifyGST(gstNumber);
   }
 
-  try {
-    const token = await getAccessToken();
+  const gstin = String(gstNumber).trim().toUpperCase();
+  if (!isWellFormedGstin(gstin)) {
+    throw new Error('INVALID_GST_NUMBER');
+  }
 
-    const response = await axios.post(
-      `${SANDBOX_BASE_URL}/gst/compliance/public/gstin/search`,
-      { gstin: gstNumber.toUpperCase() },
-      {
-        headers: {
-          // Sandbox expects the raw JWT here — no "Bearer" prefix.
-          'authorization': token,
-          'x-api-key': config.sandbox.apiKey,
-          'x-api-version': config.sandbox.apiVersion,
-          'Content-Type': 'application/json'
-        },
-        timeout: GST_TIMEOUT_MS,
-      }
-    );
-
-    // Response shape: { code, data: { data: { ...gstn fields }, status_cd }, ... }
-    const envelope = response.data;
-    if (!envelope || envelope.code !== 200) {
-      throw new Error('INVALID_GST_NUMBER');
-    }
-
-    const payload = envelope.data || {};
-    if (payload.status_cd !== undefined && String(payload.status_cd) === '0') {
-      throw new Error('INVALID_GST_NUMBER');
-    }
-
-    const data = payload.data || payload;
-    if (!data || !data.gstin) {
-      throw new Error('INVALID_GST_NUMBER');
-    }
-
-    const tradeName = data.tradeNam || data.lgnm || '';
-    const legalName = data.lgnm || data.tradeNam || '';
-    const companyType = data.ctb || 'Regular';
-
-    const addrObj = data.pradr && data.pradr.addr ? data.pradr.addr : {};
-    const address = formatAddress(addrObj);
-
-    return {
-      gstNumber: data.gstin || gstNumber.toUpperCase(),
-      legalName: legalName,
-      tradeName: tradeName,
-      businessType: companyType, // Keeping this for backward compatibility
-      companyType: companyType, // Added specific companyType
-      address: address || 'N/A',
-      stateCode: data.stjCd || gstNumber.substring(0, 2),
-      stateName: addrObj.stcd || '',
-      pincode: addrObj.pncd || '',
-      gstStatus: data.sts || 'Active'
-    };
-
-  } catch (error) {
-    console.error('[GST Service] Failed to verify GST:', error.response?.data || error.message);
-    if (error.message === 'INVALID_GST_NUMBER') throw error;
+  const apiKey = config.gstinCloud.apiKey;
+  if (!apiKey) {
+    console.error('[GST Service] GSTIN_CLOUD_API_KEY is not set — cannot verify GSTINs.');
     throw new Error('GST_VERIFICATION_FAILED');
   }
+
+  let response;
+  try {
+    response = await deps.axios.get(`${GSTIN_CLOUD_BASE_URL}/verify/${encodeURIComponent(gstin)}`, {
+      headers: { 'X-API-Key': apiKey, Accept: 'application/json' },
+      timeout: GST_TIMEOUT_MS,
+    });
+  } catch (error) {
+    const status = error.response?.status;
+    console.error('[GST Service] Failed to verify GST:', status || '', error.response?.data || error.message);
+    // 404 = not in GST records, 422 = wrong format / check character,
+    // 400 = bad request. Everything else (401 key, 402 credits, 429 rate,
+    // 5xx, timeout) is our side, not the shop's number.
+    if (status === 404 || status === 422 || status === 400) throw new Error('INVALID_GST_NUMBER');
+    throw new Error('GST_VERIFICATION_FAILED');
+  }
+
+  const body = response.data || {};
+  if (body.success !== true || !body.data || !body.data.gstin) {
+    console.error('[GST Service] Unexpected verify response:', body.error || body);
+    throw new Error('INVALID_GST_NUMBER');
+  }
+
+  return mapGstinCloud(body.data, gstin, body.sandbox === true);
 };
 
 module.exports = {
   verifyGST,
-  // The e-invoice service reuses the same Sandbox API session.
-  getAccessToken
+  isWellFormedGstin,
 };

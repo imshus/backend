@@ -27,11 +27,14 @@ const envVarsSchema = joi.object({
   RAZORPAY_KEY_ID: joi.string().allow('').optional().description('Razorpay Key ID'),
   RAZORPAY_KEY_SECRET: joi.string().allow('').optional().description('Razorpay Key Secret'),
   RAZORPAY_WEBHOOK_SECRET: joi.string().allow('').optional().description('Razorpay Webhook Secret'),
-  SANDBOX_API_KEY: joi.string().required().description('Sandbox (sandbox.co.in) API Key for GST verification'),
-  SANDBOX_API_SECRET: joi.string().required().description('Sandbox (sandbox.co.in) API Secret for GST verification'),
+  GSTIN_CLOUD_API_KEY: joi.string().allow('').default('')
+    .description('gstin.cloud API key (X-API-Key) for GSTIN verification on sign-up and Profile'),
+  // Sandbox (sandbox.co.in) is only used for government e-invoicing now.
+  SANDBOX_API_KEY: joi.string().allow('').default('').description('Sandbox API Key (e-invoicing only)'),
+  SANDBOX_API_SECRET: joi.string().allow('').default('').description('Sandbox API Secret (e-invoicing only)'),
   SANDBOX_API_VERSION: joi.string().default('1.0.0').description('Sandbox API version header'),
   GST_VERIFY_MODE: joi.string().valid('live', 'mock').default('live')
-    .description('mock = accept any structurally valid GSTIN with stub data (dev only); live = real Sandbox lookup'),
+    .description('mock = accept any structurally valid GSTIN with stub data (dev only); live = real gstin.cloud lookup'),
   EINVOICE_CRED_KEY: joi.string().allow('').default('')
     .description('Server-side key that encrypts each business\'s IRP password at rest; without it e-invoice credentials cannot be saved'),
   // Where the Pratham AI voice agent (Dynamic Voice Agent server) is hosted,
@@ -163,6 +166,9 @@ module.exports = {
     apiKey: envVars.SANDBOX_API_KEY,
     apiSecret: envVars.SANDBOX_API_SECRET,
     apiVersion: envVars.SANDBOX_API_VERSION
+  },
+  gstinCloud: {
+    apiKey: envVars.GSTIN_CLOUD_API_KEY,
   },
   gstVerifyMode: envVars.GST_VERIFY_MODE,
   prathamAi: {

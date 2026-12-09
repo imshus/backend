@@ -8,8 +8,8 @@
  *   node scripts/refreshBusinessGst.js                      # all businesses, apply
  *   node scripts/refreshBusinessGst.js 07ADIPG0941R1Z8      # one GSTIN, apply
  *
- * NOTE: each business costs one live GSTN lookup against your Sandbox account,
- * and the server must have GST_VERIFY_MODE=live with valid Sandbox keys.
+ * NOTE: each business costs one gstin.cloud credit (live lookup),
+ * and the server must have GST_VERIFY_MODE=live with GSTIN_CLOUD_API_KEY set.
  */
 
 const mongoose = require('mongoose');
@@ -26,7 +26,7 @@ const ONLY_GSTIN = args.find((a) => !a.startsWith('--'));
 async function main() {
   if (config.gstVerifyMode !== 'live') {
     console.error(
-      `GST_VERIFY_MODE is "${config.gstVerifyMode}" — set it to "live" (with Sandbox keys) first, ` +
+      `GST_VERIFY_MODE is "${config.gstVerifyMode}" — set it to "live" (with GSTIN_CLOUD_API_KEY) first, ` +
         'otherwise this would rewrite records with mock data.',
     );
     process.exitCode = 1;

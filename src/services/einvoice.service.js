@@ -1,13 +1,13 @@
 const axios = require('axios');
 const crypto = require('crypto');
 const config = require('../config/env');
-const gstService = require('./gst.service');
 const { toPaise, paiseToRupees } = require('../utils/money');
 const { computeInvoiceFigures, placeOfSupplyFor, stateName } = require('./invoiceMath');
 
 /**
- * Government e-invoicing (IRN + signed QR) through Sandbox (sandbox.co.in),
- * the same provider that does GST verification.
+ * Government e-invoicing (IRN + signed QR) through Sandbox (sandbox.co.in).
+ * Sandbox is used for nothing else since GSTIN verification moved to
+ * gstin.cloud (Dec 2026); its keys are optional and only this needs them.
  *
  * MRPscan is multi-tenant: every registered jeweller has their own GSTIN, so
  * IRP credentials are PER BUSINESS — the owner creates an API user for their
@@ -37,6 +37,38 @@ const SANDBOX_BASE_URL = 'https://api.sandbox.co.in';
 const EINVOICE_TIMEOUT_MS = 20_000;
 const EINVOICE_AUTH_PATH = '/gst/compliance/e-invoice/tax-payer/authenticate';
 const EINVOICE_GENERATE_PATH = '/gst/compliance/e-invoice/tax-payer/invoice';
+
+// Sandbox API session: POST /authenticate with x-api-key + x-api-secret
+// gives a JWT valid 24 h, refreshed after 23 h.
+let sandboxToken = null;
+let sandboxTokenExpiry = 0;
+
+async function getAccessToken() {
+  if (sandboxToken && Date.now() < sandboxTokenExpiry) return sandboxToken;
+  if (!config.sandbox.apiKey || !config.sandbox.apiSecret) {
+    console.error('[E-invoice] SANDBOX_API_KEY / SANDBOX_API_SECRET are not set — e-invoicing is unavailable.');
+    throw new Error('GST_AUTH_FAILED');
+  }
+  try {
+    const response = await axios.post(`${SANDBOX_BASE_URL}/authenticate`, null, {
+      headers: {
+        'x-api-key': config.sandbox.apiKey,
+        'x-api-secret': config.sandbox.apiSecret,
+        'x-api-version': config.sandbox.apiVersion,
+        'Content-Type': 'application/json',
+      },
+      timeout: EINVOICE_TIMEOUT_MS,
+    });
+    const token = response.data?.data?.access_token || response.data?.access_token;
+    if (!token) throw new Error('No access token in Sandbox authenticate response');
+    sandboxToken = token;
+    sandboxTokenExpiry = Date.now() + 23 * 60 * 60 * 1000;
+    return sandboxToken;
+  } catch (error) {
+    console.error('[E-invoice] Failed to obtain Sandbox access token:', error.response?.data || error.message);
+    throw new Error('GST_AUTH_FAILED');
+  }
+}
 
 /** Unwraps Sandbox's envelope and throws the NIC ErrorDetails when Status is 0. */
 function unwrapNicResponse(response, context) {
@@ -324,7 +356,7 @@ async function getTaxpayerToken(business, deps) {
  * decides that a failed registration must never cost the customer their
  * invoice.
  */
-async function generateEInvoice({ payload, business }, deps = { axios, getAccessToken: gstService.getAccessToken }) {
+async function generateEInvoice({ payload, business }, deps = { axios, getAccessToken }) {
   const inv01 = buildInv01(payload, business);
   // Refused here, with the reason, rather than by the IRP's schema check: an
   // invoice numbered before numbers were cut to sixteen characters cannot be
