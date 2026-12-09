@@ -1,87 +1,20 @@
-const axios = require('axios');
 const crypto = require('crypto');
 const config = require('../config/env');
 const { toPaise, paiseToRupees } = require('../utils/money');
 const { computeInvoiceFigures, placeOfSupplyFor, stateName } = require('./invoiceMath');
 
 /**
- * Government e-invoicing (IRN + signed QR) through Sandbox (sandbox.co.in).
- * Sandbox is used for nothing else since GSTIN verification moved to
- * gstin.cloud (Dec 2026); its keys are optional and only this needs them.
+ * Government e-invoice band on B2B invoices.
  *
- * MRPscan is multi-tenant: every registered jeweller has their own GSTIN, so
- * IRP credentials are PER BUSINESS — the owner creates an API user for their
- * GSTIN on einvoice1.gst.gov.in (Registration → API Registration → Through
- * GSP, selecting Sandbox's GSP) and saves the username and password in the
- * app. The password is encrypted at rest with EINVOICE_CRED_KEY; without
- * that key on the server, credentials cannot be saved at all.
+ * Live registration with the IRP went through Sandbox (sandbox.co.in) and
+ * was removed with it (Dec 2026, owner's call): there is no IRP provider on
+ * the server now, so a shop set to 'live' gets no band at all — never a
+ * specimen standing in for a real IRN. Test mode (the default) still prints
+ * the specimen band, which says in words that nothing was registered.
  *
- * Flow per invoice: the shared Sandbox API session authenticates the
- * business's IRP credentials, the invoice is registered in the NIC INV-01
- * shape, and the IRP answers with the IRN, acknowledgement and the
- * government-signed QR the printed invoice must carry.
- *
- * E-invoicing applies to B2B documents only: an invoice with no buyer GSTIN
- * is not eligible and is skipped silently.
- *
- * The endpoint paths were verified against the live Sandbox API on
- * 2026-09-09: tax-payer/authenticate (with the mandatory `force` query
- * parameter) reached the real IRP — it answered NIC error 1017 for dummy
- * credentials — and tax-payer/invoice exists and demands a taxpayer token.
- * Responses arrive in the NIC envelope { Status, Data, ErrorDetails } inside
- * Sandbox's own { code, data } wrapper, and both layers are handled below.
+ * buildInv01 (the NIC INV-01 document) is kept: it is provider-neutral and
+ * pins the invoice figures in tests, ready for any future IRP provider.
  */
-const SANDBOX_BASE_URL = 'https://api.sandbox.co.in';
-/** Each IRP call gives up after this, so a stalled portal fails the e-invoice
- * step instead of holding the invoice's PDF behind it indefinitely. */
-const EINVOICE_TIMEOUT_MS = 20_000;
-const EINVOICE_AUTH_PATH = '/gst/compliance/e-invoice/tax-payer/authenticate';
-const EINVOICE_GENERATE_PATH = '/gst/compliance/e-invoice/tax-payer/invoice';
-
-// Sandbox API session: POST /authenticate with x-api-key + x-api-secret
-// gives a JWT valid 24 h, refreshed after 23 h.
-let sandboxToken = null;
-let sandboxTokenExpiry = 0;
-
-async function getAccessToken() {
-  if (sandboxToken && Date.now() < sandboxTokenExpiry) return sandboxToken;
-  if (!config.sandbox.apiKey || !config.sandbox.apiSecret) {
-    console.error('[E-invoice] SANDBOX_API_KEY / SANDBOX_API_SECRET are not set — e-invoicing is unavailable.');
-    throw new Error('GST_AUTH_FAILED');
-  }
-  try {
-    const response = await axios.post(`${SANDBOX_BASE_URL}/authenticate`, null, {
-      headers: {
-        'x-api-key': config.sandbox.apiKey,
-        'x-api-secret': config.sandbox.apiSecret,
-        'x-api-version': config.sandbox.apiVersion,
-        'Content-Type': 'application/json',
-      },
-      timeout: EINVOICE_TIMEOUT_MS,
-    });
-    const token = response.data?.data?.access_token || response.data?.access_token;
-    if (!token) throw new Error('No access token in Sandbox authenticate response');
-    sandboxToken = token;
-    sandboxTokenExpiry = Date.now() + 23 * 60 * 60 * 1000;
-    return sandboxToken;
-  } catch (error) {
-    console.error('[E-invoice] Failed to obtain Sandbox access token:', error.response?.data || error.message);
-    throw new Error('GST_AUTH_FAILED');
-  }
-}
-
-/** Unwraps Sandbox's envelope and throws the NIC ErrorDetails when Status is 0. */
-function unwrapNicResponse(response, context) {
-  const outer = response.data?.data ?? response.data ?? {};
-  if (String(outer.Status) === '0' || (Array.isArray(outer.ErrorDetails) && outer.ErrorDetails.length)) {
-    const details = (outer.ErrorDetails || [])
-      .map((e) => `${e.ErrorCode || ''} ${e.ErrorMessage || ''}`.trim())
-      .join('; ');
-    throw new Error(`EINVOICE_${context}_REJECTED:${details || 'Status 0'}`);
-  }
-  return outer.Data ?? outer;
-}
-
 const toTwo = (value) => Number(Number(value || 0).toFixed(2));
 
 // ── Credential encryption ─────────────────────────────────────────────
@@ -126,26 +59,22 @@ function toNicDate(invoiceDate) {
   return parts.length === 3 ? `${parts[0]}/${parts[1]}/${parts[2]}` : String(invoiceDate || '');
 }
 
-/** 'live' registers with the IRP; anything else prints a specimen band. */
+/** 'live' was IRP registration (removed with Sandbox); anything else is test. */
 function resolveMode(business) {
   return business?.eInvoiceMode === 'live' ? 'live' : 'test';
 }
 
 /**
- * Whether this document gets an e-invoice band at all. Both modes need a
- * B2B buyer (a GSTIN) and the shop's own GSTIN. Live additionally needs the
- * switch on, the shop's IRP credentials, and the server's encryption key.
+ * Whether this document gets the specimen e-invoice band: test mode and the
+ * shop's own GSTIN. A shop set to 'live' gets none — there is no IRP to
+ * register with, and a specimen must never stand in for a real IRN.
  */
 function isEligible(business, payload) {
   const sellerGstin = String(business?.gstNumber || payload?.gstin_number || '').trim();
   if (!sellerGstin) return false;
-  // Test mode needs only the account: the specimen stands in the account's
-  // own registered details wherever the buyer's are missing.
-  if (resolveMode(business) === 'test') return true;
-  const b2b = Boolean(String(payload?.customer_gstin || '').trim());
-  return Boolean(
-    b2b && business?.eInvoiceEnabled && business?.eInvoiceUsername && business?.eInvoicePasswordEnc && credKey(),
-  );
+  // The specimen stands in the account's own registered details wherever
+  // the buyer's are missing.
+  return resolveMode(business) === 'test';
 }
 
 /**
@@ -180,10 +109,6 @@ function generateTestEInvoice(payload, business) {
   };
 }
 
-/** The NIC pattern for DocDtls.No: at most sixteen characters. */
-const DOC_NO_PATTERN = /^[a-zA-Z1-9][a-zA-Z0-9/-]{0,15}$/;
-
-/** A NIC name or place: trimmed, cut to `max`, and never under three characters. */
 const nicText = (value, max, fallback) => {
   const text = String(value || '').replace(/\s+/g, ' ').trim().slice(0, max);
   return text.length >= 3 ? text : fallback;
@@ -313,94 +238,6 @@ function buildInv01(payload, business) {
   };
 }
 
-/** One taxpayer session per GSTIN; NIC tokens last an hour, refreshed early. */
-const taxpayerTokens = new Map();
-
-async function getTaxpayerToken(business, deps) {
-  const gstin = String(business.gstNumber || '').trim().toUpperCase();
-  const cached = taxpayerTokens.get(gstin);
-  if (cached && Date.now() < cached.expiry) return cached.token;
-
-  const apiToken = await deps.getAccessToken();
-  const response = await deps.axios.post(
-    `${SANDBOX_BASE_URL}${EINVOICE_AUTH_PATH}`,
-    {
-      username: business.eInvoiceUsername,
-      password: decryptCredential(business.eInvoicePasswordEnc),
-      gstin,
-    },
-    {
-      // `force` is mandatory; false reuses NIC's active session when one exists.
-      params: { force: false },
-      timeout: EINVOICE_TIMEOUT_MS,
-      headers: {
-        authorization: apiToken,
-        'x-api-key': config.sandbox.apiKey,
-        'x-api-version': config.sandbox.apiVersion,
-        'Content-Type': 'application/json',
-      },
-    },
-  );
-
-  const data = unwrapNicResponse(response, 'AUTH');
-  const token = data.AuthToken || data.auth_token || data.access_token;
-  if (!token) throw new Error('EINVOICE_AUTH_NO_TOKEN');
-
-  taxpayerTokens.set(gstin, { token, expiry: Date.now() + 50 * 60 * 1000 });
-  return token;
-}
-
-/**
- * Registers the invoice at the IRP with the business's own credentials and
- * returns { irn, ackNo, ackDt, signedQr }. Throws on any failure; the caller
- * decides that a failed registration must never cost the customer their
- * invoice.
- */
-async function generateEInvoice({ payload, business }, deps = { axios, getAccessToken }) {
-  const inv01 = buildInv01(payload, business);
-  // Refused here, with the reason, rather than by the IRP's schema check: an
-  // invoice numbered before numbers were cut to sixteen characters cannot be
-  // registered under that number.
-  if (!DOC_NO_PATTERN.test(inv01.DocDtls.No)) {
-    throw new Error(`EINVOICE_DOC_NO_INVALID:${inv01.DocDtls.No} is not a 1-16 character document number`);
-  }
-  const apiToken = await deps.getAccessToken();
-  const authToken = await getTaxpayerToken(business, deps);
-
-  const response = await deps.axios.post(`${SANDBOX_BASE_URL}${EINVOICE_GENERATE_PATH}`, inv01, {
-    headers: {
-      authorization: apiToken,
-      'x-api-key': config.sandbox.apiKey,
-      'x-api-version': config.sandbox.apiVersion,
-      'auth-token': authToken,
-      gstin: inv01.SellerDtls.Gstin,
-      'Content-Type': 'application/json',
-    },
-    timeout: EINVOICE_TIMEOUT_MS,
-  });
-
-  const data = unwrapNicResponse(response, 'GENERATE');
-  const irn = data.Irn || data.irn;
-  const signedQr = data.SignedQRCode || data.signed_qr_code || '';
-  if (!irn || !signedQr) {
-    throw new Error(`EINVOICE_UNEXPECTED_RESPONSE:${JSON.stringify(data).slice(0, 200)}`);
-  }
-
-  console.info('[EINVOICE_GENERATED]', {
-    invoiceNumber: inv01.DocDtls.No,
-    gstin: inv01.SellerDtls.Gstin,
-    irn: String(irn).slice(0, 16) + '…',
-    ackNo: data.AckNo || data.ack_no || null,
-  });
-
-  return {
-    irn: String(irn),
-    ackNo: String(data.AckNo || data.ack_no || ''),
-    ackDt: String(data.AckDt || data.ack_dt || ''),
-    signedQr: String(signedQr),
-  };
-}
-
 module.exports = {
   isEligible,
   resolveMode,
@@ -408,6 +245,5 @@ module.exports = {
   extractPincode,
   encryptCredential,
   decryptCredential,
-  generateEInvoice,
   generateTestEInvoice,
 };

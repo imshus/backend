@@ -711,18 +711,14 @@ const generateInvoice = async (req, res, next) => {
     // The number has slashes ("26-27/1015/00001"), which a file name cannot.
     const pdfFilename = `${String(invoiceNumber).replace(/[^\w.-]+/g, '-')}-${(customer_name || 'customer').replace(/\s+/g, '-')}.pdf`;
     setImmediate(async () => {
-      // Government e-invoice first, so the PDF can carry the signed QR. B2B
-      // only, behind EINVOICE_ENABLED; any failure is recorded on the invoice
-      // and the PDF still renders — a registration problem must never cost
-      // the customer their invoice.
+      // The specimen e-invoice band first, so the PDF can carry its QR. Live
+      // IRP registration went with Sandbox (Dec 2026); test mode prints a
+      // band whose QR payload states in words that nothing was registered.
+      // Any failure is recorded on the invoice and the PDF still renders.
       if (einvoiceService.isEligible(business, pdfPayload)) {
         try {
-          // Live registers with the IRP; test prints a specimen band whose
-          // QR payload states in words that nothing was registered.
-          const testMode = einvoiceService.resolveMode(business) === 'test';
-          const registered = testMode
-            ? einvoiceService.generateTestEInvoice(pdfPayload, business)
-            : await einvoiceService.generateEInvoice({ payload: pdfPayload, business });
+          const testMode = true;
+          const registered = einvoiceService.generateTestEInvoice(pdfPayload, business);
           pdfPayload.irn = registered.irn;
           pdfPayload.ack_number = registered.ackNo;
           pdfPayload.ack_date = registered.ackDt;

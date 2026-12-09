@@ -43,22 +43,18 @@ test('pin codes come out of free-text addresses; the last run wins', () => {
   assert.equal(extractPincode('no pin here'), '');
 });
 
-test('live eligibility needs the switch, credentials, the server key, and a B2B buyer', () => {
+test('a live shop gets no band: live IRP registration went with Sandbox', () => {
   const saved = { ...config.einvoice };
   const ready = {
     eInvoiceMode: 'live',
     eInvoiceEnabled: true,
     eInvoiceUsername: 'u',
     eInvoicePasswordEnc: 'iv:tag:data',
+    gstNumber: '07AAACR5055K1Z7',
   };
   try {
     config.einvoice.credKey = 'test-key';
-    assert.equal(isEligible(ready, payload), true);
-    assert.equal(isEligible({ ...ready, eInvoiceEnabled: false }, payload), false);
-    assert.equal(isEligible({ ...ready, eInvoicePasswordEnc: '' }, payload), false);
-    assert.equal(isEligible(ready, { ...payload, customer_gstin: '' }), false);
-
-    config.einvoice.credKey = '';
+    // Fully set up for live, and still nothing — never a specimen in place of a real IRN.
     assert.equal(isEligible(ready, payload), false);
   } finally {
     Object.assign(config.einvoice, saved);

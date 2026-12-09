@@ -105,9 +105,9 @@ const businessSchema = new mongoose.Schema({
     type: Boolean,
     default: false
   },
-  // 'live' registers B2B invoices with the government IRP through Sandbox;
-  // 'test' prints a clearly labelled specimen band with a dummy IRN and QR
-  // instead, for demos and for shops whose IRP access is not ready yet.
+  // 'test' prints a clearly labelled specimen band with a dummy IRN and QR.
+  // 'live' registered B2B invoices with the IRP through Sandbox; that was
+  // removed (Dec 2026), and a 'live' shop now gets no band at all.
   eInvoiceMode: {
     type: String,
     enum: ['live', 'test'],

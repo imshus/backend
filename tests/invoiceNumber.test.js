@@ -14,7 +14,6 @@ const {
   peekNextInvoiceNumber,
   INVOICE_NUMBER_PATTERN,
 } = require('../src/models/invoiceCounter.model');
-const { generateEInvoice } = require('../src/services/einvoice.service');
 
 const counters = new Map();
 const original = { update: InvoiceCounter.findOneAndUpdate, find: InvoiceCounter.findOne };
@@ -69,27 +68,4 @@ test('no number repeats for a shop across a whole financial year, and each fits 
     }
   }
   assert.equal(seen.size, 365 * 3);
-});
-
-test('an e-invoice under an old nineteen-character number is refused before anything is sent', async () => {
-  const calls = [];
-  const deps = {
-    axios: { post: async (...args) => { calls.push(args); return { data: {} }; } },
-    getAccessToken: async () => { calls.push('token'); return 'token'; },
-  };
-  const payload = {
-    invoice_number: 'INV-2026-1015-00001',
-    invoice_date: '15-10-2026',
-    customer_name: 'Referred Jewels',
-    customer_gstin: '09AKFPV8673D2ZK',
-    gst_rate: 3,
-    is_intra_state: false,
-    line_items: [{ description: 'Gold', qty: 1, qty_unit: 'Gms.', price: 100, amount: 100 }],
-    grand_total: 103,
-  };
-  await assert.rejects(
-    () => generateEInvoice({ payload, business: { gstNumber: '07AAACR5055K1Z7' } }, deps),
-    /EINVOICE_DOC_NO_INVALID:INV-2026-1015-00001/,
-  );
-  assert.deepEqual(calls, [], 'no token fetched, nothing posted');
 });

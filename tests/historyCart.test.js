@@ -33,8 +33,6 @@ process.env.JWT_REFRESH_SECRET = 'test-refresh-secret';
 process.env.MSG91_AUTH_KEY = 'test';
 process.env.MSG91_TEMPLATE_ID = 'test';
 process.env.OPENAI_API_KEY = 'test';
-process.env.SANDBOX_API_KEY = 'test';
-process.env.SANDBOX_API_SECRET = 'test';
 process.env.PUBLIC_BASE_URL = 'https://api.example.test';
 process.env.SCAN_STORE = 'memory';
 

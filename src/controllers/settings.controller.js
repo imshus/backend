@@ -201,12 +201,12 @@ const updateEInvoiceSettings = async (req, res) => {
       if (mode !== 'live' && mode !== 'test') {
         return res.status(400).json({ success: false, message: 'Mode must be live or test.' });
       }
-      // Live mode without credentials would register nothing and print
-      // nothing — refuse it so the switch always means what it says.
-      if (mode === 'live' && (!business.eInvoiceUsername || !business.eInvoicePasswordEnc)) {
+      // Live IRP registration was removed with Sandbox (Dec 2026): there is
+      // no provider to register with, so the switch is refused.
+      if (mode === 'live') {
         return res.status(400).json({
           success: false,
-          message: 'Live mode needs the IRP username and password saved first.',
+          message: 'Live e-invoicing is not available right now.',
         });
       }
       business.eInvoiceMode = mode;
