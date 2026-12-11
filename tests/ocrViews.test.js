@@ -10,6 +10,9 @@ const sharp = require('sharp');
 // cap has to be the one the reader is meant to run at (dotenv does not
 // override values already present).
 process.env.OCR_MAX_EDGE_PX = '2400';
+// The enlargement threshold under test is the code's default; a local .env
+// that tunes it (1200 on the dev machine) must not fail the suite.
+process.env.OCR_UPSCALE_BELOW_PX = '1600';
 const config = require('../src/config/env');
 const {
   prepareImageViews,

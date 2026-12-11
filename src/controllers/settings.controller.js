@@ -36,6 +36,23 @@ const DEFAULT_DASHBOARD_MATRIX_VALUES = {
   '14k_cash': false,
   '9k_rtgs': false,
   '9k_cash': false,
+  // Choose Gold Rate View grid (Dec 2026): every karat × MCX / RTGS1 /
+  // RTGS2 / RETAIL. `_rtgs` is RTGS Rate 1 and `_cash` is Retail, as before;
+  // these add MCX for the lighter karats and RTGS Rate 2 for all of them.
+  '22k_mcx': false,
+  '20k_mcx': false,
+  '18k_mcx': false,
+  '14k_mcx': false,
+  '9k_mcx': false,
+  '24k_rtgs2': false,
+  '22k_rtgs2': false,
+  '20k_rtgs2': false,
+  '18k_rtgs2': false,
+  '14k_rtgs2': false,
+  '9k_rtgs2': false,
+  // Set by the grid's first save: from then on 24K shows only its ticked
+  // cells. Records from before it keep the MCX card's Retail and RTGS tiles.
+  'rate_view_v2': false,
   // Bhaw rate source: true = JMD Patil live feed, false = Mega Bullion (supreme changes).
   // JMD Patil unless the shop has picked otherwise, at the shop's asking.
   // Always answered for the house followed (followsJmd), never taken from a save.
@@ -48,7 +65,7 @@ const DEFAULT_DASHBOARD_MATRIX_VALUES = {
 // back on. Any record with something selected is left exactly as it is.
 const OPENING_MATRIX_KEYS = ['24k_mcx'];
 
-const isRateKey = (key) => key !== 'bhaw_source_jmd';
+const isRateKey = (key) => key !== 'bhaw_source_jmd' && key !== 'rate_view_v2';
 
 const normalizeDashboardMatrices = (values = {}) => {
   const merged = {
