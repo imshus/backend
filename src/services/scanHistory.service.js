@@ -326,6 +326,30 @@ async function recordPricedScan({
   return true;
 }
 
+/**
+ * A History line re-priced at today's rates (POST /history/scans/:scanId/reprice):
+ * the line itself, found by its id, takes the new price — whichever account
+ * scanned it, since the owner may refresh an employee's line they can see.
+ */
+async function updateLinePrice(lineId, { itemName, karat, tagCode, finalMRP, pricing, pricedAt = new Date() }) {
+  if (!mongoose.isValidObjectId(String(lineId || ''))) return false;
+  const { matchedCount } = await ScanHistory.updateOne(
+    { _id: lineId },
+    {
+      $set: {
+        status: 'priced',
+        itemName: String(itemName || ''),
+        karat: String(karat || ''),
+        tagCode: String(tagCode || ''),
+        finalMRP: Number.isFinite(Number(finalMRP)) ? Number(finalMRP) : 0,
+        pricing: pricing || null,
+        pricedAt,
+      },
+    },
+  );
+  return matchedCount > 0;
+}
+
 // ── Reading the history ───────────────────────────────────────────────
 
 /** Whose lines a session sees: the shop's for an owner, its own for an employee (as GET /invoices). */
@@ -386,6 +410,7 @@ async function getScan(user, scanId) {
 }
 
 module.exports = {
+  updateLinePrice,
   historyEntryOf,
   readEntryOf,
   readingDetailsOf,

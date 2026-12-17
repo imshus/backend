@@ -533,3 +533,61 @@ test('lines expire after 180 days, and leave with the account that made them', a
   assert.equal(await ScanHistory.countDocuments({ businessId: shop.id }), 0, "the shop's go with the shop");
   assert.equal(await ScanHistory.countDocuments({ businessId: otherShop.id }), 1, "another shop's are untouched");
 });
+
+test("Tag Details' refresh prices the saved tag at today's rates and updates only its own line", async () => {
+  const priced = await price(people.owner, 'scan-reprice-1', {
+    netWt: 10, grossWt: 10.5, itemCode: 'NK10432', labourChargeAmount: '500', labourChargeUnit: 'Per Gram',
+  });
+  assert.equal(priced.status, 200, JSON.stringify(priced.body));
+  const before = priced.body.data.finalMRPRounded;
+  const other = await price(people.owner, 'scan-reprice-2', { netWt: 3, grossWt: 3 });
+  const otherBefore = other.body.data.finalMRPRounded;
+  const nameBefore = (await ScanHistory.findOne({ scanId: 'scan-reprice-1' }).lean()).itemName;
+
+  // The scan has long left the cache, and the board has moved up by Rs 10,000.
+  scans.clear();
+  const original = rateCalculationService.getLiveGoldRates;
+  rateCalculationService.getLiveGoldRates = async () => ({
+    ...(await original()),
+    taxSettings: { rtgsFinalRate: 140000, cashFinalRate: 139000 },
+  });
+  try {
+    const { status, body } = await api('POST', '/history/scans/scan-reprice-1/reprice', {
+      token: tokenOf(people.owner),
+      headers: { 'x-pricing-rules': '3' },
+    });
+    assert.equal(status, 200, JSON.stringify(body));
+    const item = body.data.item;
+    assert.equal(item.scanId, 'scan-reprice-1');
+    assert.ok(item.finalMRP > before, `refreshed ${item.finalMRP} should be above ${before}`);
+    assert.equal(item.itemName, nameBefore, 'the refresh keeps the name');
+    assert.equal(item.tagCode, 'NK10432');
+    // The same inputs, labour included, on the new rate.
+    assert.equal(item.pricing.inputs.labourChargeUnit, 'Per Gram');
+    assert.equal(item.pricing.breakdown.goldRatePer10g > 0, true);
+
+    const line = await ScanHistory.findOne({ scanId: 'scan-reprice-1' }).lean();
+    assert.equal(line.finalMRP, item.finalMRP);
+    assert.equal(line.userId, String(people.owner.userId), 'still the same line');
+    // No other line moved.
+    assert.equal((await ScanHistory.findOne({ scanId: 'scan-reprice-2' }).lean()).finalMRP, otherBefore);
+    assert.equal(await ScanHistory.countDocuments({ scanId: 'scan-reprice-1' }), 1);
+  } finally {
+    rateCalculationService.getLiveGoldRates = original;
+  }
+});
+
+test('refresh: a line never priced is a 409, and another shop or employee cannot reach it', async () => {
+  await ScanHistory.create({
+    businessId: shop.id, userId: String(people.sita.userId), scanId: 'scan-read-only', status: 'read', itemName: '', karat: '', tagCode: '',
+  });
+  const notPriced = await api('POST', '/history/scans/scan-read-only/reprice', { token: tokenOf(people.sita) });
+  assert.equal(notPriced.status, 409);
+  assert.equal(notPriced.body.error, 'NOT_PRICED');
+
+  const otherShop = await api('POST', '/history/scans/scan-reprice-1/reprice', { token: tokenOf(people.otherOwner) });
+  assert.equal(otherShop.status, 404);
+  // An employee sees only their own lines.
+  const sita = await api('POST', '/history/scans/scan-reprice-1/reprice', { token: tokenOf(people.sita) });
+  assert.equal(sita.status, 404);
+});

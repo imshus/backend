@@ -11,6 +11,8 @@ router.use(authenticateJWT);
 router.get('/scans', historyController.getScanHistory);
 // GET /api/v1/history/scans/:scanId – one scan: everything read, and the latest price's workings
 router.get('/scans/:scanId', historyController.getScanHistoryItem);
+// Tag Details' refresh: the tag priced again at today's rates, its line updated.
+router.post('/scans/:scanId/reprice', historyController.repriceScanHistoryItem);
 
 // GET /api/v1/history/wishlist?limit=30&before=<cursor> – every piece added to a wishlist
 router.get('/wishlist', historyController.getWishlistHistory);

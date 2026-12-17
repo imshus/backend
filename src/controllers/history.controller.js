@@ -6,6 +6,9 @@ const checkoutHistory = require('../services/checkoutHistory.service');
 const estimateHistory = require('../services/estimateHistory.service');
 const { InvalidCursorError } = require('../services/historyPage');
 const { historyAccessFor } = require('../services/historyAccess.service');
+const mrpCalculation = require('../services/mrpCalculation.service');
+const { pricingRulesOf } = require('../services/pricingInputs');
+const { toSessionContext } = require('../utils/scanAccess');
 
 /**
  * Settings -> History: Tag scan history, Wishlist history, Checkout
@@ -116,7 +119,70 @@ const recordEstimate = async (req, res, next) => {
   }
 };
 
+/**
+ * POST /history/scans/:scanId/reprice: a past tag priced again at today's
+ * rates, from the very inputs its last price was worked on (the line's
+ * pricing.inputs, named as the /calculate body names them), and its line
+ * updated with the new price. Not /calculate: once a scan has left the
+ * cache that route would answer "scan again", or price the caller's latest
+ * scan instead. Answers { item } as GET /history/scans/:scanId does.
+ */
+const repriceScanHistoryItem = async (req, res, next) => {
+  try {
+    if (!hasShop(req)) return unauthorized(res);
+    const user = await scopedUser(req, 'scans');
+    const missing = 'Scan not found in history';
+    if (!user) return notFound(res, missing);
+    const line = await scanHistory.getScan(user, req.params.scanId);
+    if (!line) return notFound(res, missing);
+    const inputs = line.pricing?.inputs;
+    if (!inputs || typeof inputs !== 'object') {
+      return res.status(409).json({
+        success: false,
+        error: 'NOT_PRICED',
+        message: 'This tag was never priced, so there is nothing to refresh.',
+      });
+    }
+
+    let computed;
+    try {
+      computed = await mrpCalculation.computeMrp({
+        user: req.user,
+        sessionContext: toSessionContext(req.user),
+        // No scan record: priced from the saved inputs alone.
+        scanId: null,
+        input: { ...inputs },
+        rules: pricingRulesOf(req),
+      });
+    } catch (error) {
+      if (error?.code === 'EMPLOYEE_NOT_FOUND') {
+        return res.status(403).json({ success: false, message: 'Unauthorized' });
+      }
+      if (error?.code === 'INVALID_PRICING_INPUT' || error?.code === 'RATES_UNAVAILABLE') {
+        return res.status(error.statusCode).json({ success: false, error: error.code, message: error.message });
+      }
+      throw error;
+    }
+    const { resultData, resolvedMode, request, itemRow, applied } = computed;
+    const entry = scanHistory.historyEntryOf({ request, itemRow, scan: null });
+    await scanHistory.updateLinePrice(line.id, {
+      // A refresh changes the price only: the tag keeps the name, number
+      // and karat its line already shows.
+      itemName: line.itemName || entry.itemName,
+      karat: line.karat || entry.karat,
+      tagCode: line.tagCode || entry.tagCode,
+      finalMRP: resultData.finalMRPRounded,
+      pricing: scanHistory.pricingRecordOf({ request, resultData, resolvedMode, applied }),
+    });
+    const item = await scanHistory.getScan(user, req.params.scanId);
+    sendSuccess(res, { item });
+  } catch (err) {
+    next(err);
+  }
+};
+
 module.exports = {
+  repriceScanHistoryItem,
   getEstimateHistory,
   getEstimateHistoryItem,
   recordEstimate,
