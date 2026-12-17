@@ -52,7 +52,7 @@ const billingConfigSchema = new mongoose.Schema(
     },
     freeTrialCredits: {
       type: Number,
-      default: 10,
+      default: 100,
       min: 0,
     },
     purchasedBonusCredits: {
@@ -62,7 +62,7 @@ const billingConfigSchema = new mongoose.Schema(
     },
     trialDays: {
       type: Number,
-      default: 7,
+      default: 15,
       min: 1,
     },
     lowCreditThreshold: {

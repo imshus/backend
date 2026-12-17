@@ -9,9 +9,9 @@ const DEFAULT_BILLING_CONFIG = {
   kComp: 0,
   aComp: 0,
   applicationPrice: 15000,
-  freeTrialCredits: 10,
+  freeTrialCredits: 100,
   purchasedBonusCredits: 1000,
-  trialDays: 7,
+  trialDays: 15,
   lowCreditThreshold: 20,
   criticalCreditThreshold: 10,
   minScanBalance: 0.94,
@@ -38,12 +38,16 @@ async function ensureConfig() {
     await config.save();
   }
 
-  // The free trial is seven days now. A deployment still holding the old
-  // ten-day default moves with it; any other length is a number someone chose
-  // in billing settings, so it stays. An admin who wants ten days again sets
-  // it there rather than here.
-  if (Number(config.trialDays) === 10) {
-    config.trialDays = 7;
+  // The free trial is 15 days with 100 credits (owner, 17 Dec 2026). A
+  // deployment still holding an old default (10 or 7 days, 10 credits) moves
+  // with it; any other figure is one someone chose in billing settings, so it
+  // stays. Trials already running keep the length they started with.
+  if ([10, 7].includes(Number(config.trialDays))) {
+    config.trialDays = 15;
+    await config.save();
+  }
+  if (Number(config.freeTrialCredits) === 10) {
+    config.freeTrialCredits = 100;
     await config.save();
   }
 

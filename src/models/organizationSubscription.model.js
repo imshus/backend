@@ -17,7 +17,7 @@ const organizationSubscriptionSchema = new mongoose.Schema(
     },
     trialDays: {
       type: Number,
-      default: 10,
+      default: 15,
       min: 1,
     },
     trialCredits: {

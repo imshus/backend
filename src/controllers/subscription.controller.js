@@ -112,7 +112,7 @@ async function getOverview(req, res, next) {
       // free" against a seven-day rule. Once started, the document's figure
       // is what was actually granted and stands.
       trialDays: license.licenseStatus === 'NO_LICENSE'
-        ? Number(cfg.trialDays || 7)
+        ? Number(cfg.trialDays || 15)
         : license.trialDays,
       trialCredits: license.trialCredits,
       trialStartDate: license.trialStartDate,
@@ -140,7 +140,7 @@ async function getOverview(req, res, next) {
       applicationPrice: Number(cfg.applicationPrice || 15000),
       freeTrialCreditsConfigured: Number(cfg.freeTrialCredits || 100),
       purchasedBonusCreditsConfigured: Number(cfg.purchasedBonusCredits || 1000),
-      trialDaysConfigured: Number(cfg.trialDays || 7),
+      trialDaysConfigured: Number(cfg.trialDays || 15),
       lastScanCost: walletEnabled ? (wallet.lastScanCost || 0) : 0,
       lastScanAt: walletEnabled ? wallet.lastScanAt : null,
       billingEmail: business?.billingEmail || '',

@@ -34,12 +34,12 @@ const organizationLicenseSchema = new mongoose.Schema(
     trialDays: {
       type: Number,
       // Seven days, matching the billing config this is normally written from.
-      default: 7,
+      default: 15,
       min: 1,
     },
     trialCredits: {
       type: Number,
-      default: 10,
+      default: 100,
       min: 0,
     },
     trialStartDate: {

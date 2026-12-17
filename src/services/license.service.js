@@ -88,8 +88,8 @@ async function ensureLicense(businessId) {
       ownerUserId: owner?._id ?? null,
       ownerPhone: owner?.phone || '',
       licenseStatus: 'NO_LICENSE',
-      trialDays: Number(cfg.trialDays || 7),
-      trialCredits: Number(cfg.freeTrialCredits || 10),
+      trialDays: Number(cfg.trialDays || 15),
+      trialCredits: Number(cfg.freeTrialCredits || 100),
     });
     console.info('[LICENSE_CREATED]', {
       phone: license.ownerPhone || '(not recorded)',
@@ -213,8 +213,8 @@ async function startTrialLicense(businessId, actorUserId) {
   }
 
   const now = new Date();
-  const trialDays = Number(cfg.trialDays || 7);
-  const trialCredits = Number(cfg.freeTrialCredits || 10);
+  const trialDays = Number(cfg.trialDays || 15);
+  const trialCredits = Number(cfg.freeTrialCredits || 100);
 
   license.licenseStatus = 'FREE_TRIAL_LICENSE';
   license.trialDays = trialDays;

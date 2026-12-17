@@ -31,14 +31,17 @@ test('a licence carries the owner account and the number it signs in with', () =
   assert.equal(schema.path('ownerPhone').options.index, true);
 });
 
-test('the trial is seven days, wherever the length comes from', () => {
+test('the trial is 15 days with 100 credits, wherever the figures come from', () => {
   // The licence's own default, for a row written before any config is read.
-  assert.equal(OrganizationLicense.schema.path('trialDays').options.default, 7);
+  assert.equal(OrganizationLicense.schema.path('trialDays').options.default, 15);
+  assert.equal(OrganizationLicense.schema.path('trialCredits').options.default, 100);
   // The billing config every trial is actually started from.
   const { DEFAULT_BILLING_CONFIG } = require('../src/services/billingConfig.service');
-  assert.equal(DEFAULT_BILLING_CONFIG.trialDays, 7);
+  assert.equal(DEFAULT_BILLING_CONFIG.trialDays, 15);
+  assert.equal(DEFAULT_BILLING_CONFIG.freeTrialCredits, 100);
   const BillingConfig = require('../src/models/billingConfig.model');
-  assert.equal(BillingConfig.schema.path('trialDays').options.default, 7);
+  assert.equal(BillingConfig.schema.path('trialDays').options.default, 15);
+  assert.equal(BillingConfig.schema.path('freeTrialCredits').options.default, 100);
 });
 
 test('confirming a GSTIN that already has a registered shop creates another one', async () => {
